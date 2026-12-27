@@ -1,0 +1,20 @@
+// Whole matches with everything that belongs to them: the computer gives the orders for all three sides, the screen, the sounds and the pictures are real.
+// node whole.mjs [neighbour,neighbour] [seed] [who plays you]. Takes pictures of what has not been seen yet. One frame of five is drawn, the time in between is only played.
+import { game, check } from './play.mjs'; import { hands } from './hands.mjs';
+const [two = 'gentle,fair', seed = '4', you = 'fair'] = process.argv.slice(2), rivals = two.split(','), g = await game({ width: 1600, height: 900 }), h = hands(g), { W } = h, name = (n) => `whole ${rivals.join(' ')} ${seed} ${n}`;
+await W(`const { Rival } = await import('/scripts/rival.js'); world.game.begin(a[0], Number(a[1])); hud.options.hints = false; const k = world.match; world.game.minds.push(new Rival(k, 1, a[2])); window.__world = world; window.__saw = {}; window.__news = []; const on = hud.on, tell = hud.tell, herald = hud.herald, omen = hud.omen; hud.on = function (e) { __saw[e.type + (e.side ? ' ' + e.side : '')] = (__saw[e.type + (e.side ? ' ' + e.side : '')] ?? 0) + 1; return on.call(this, e); };
+  const note = (kind, text) => { text = String(text).replace(/<[^>]*>/g, ''); if (!__news.includes(kind + text)) __news.push(kind + text); }; hud.tell = function (t, ...r) { note('', t); return tell.call(this, t, ...r); }; hud.herald = function (t, s, ...r) { note('BIG ', t + ' / ' + s); return herald.call(this, t, s, ...r); }; hud.omen = function (t, ...r) { note('TOP ', t); return omen.call(this, t, ...r); };`, [rivals, seed, you]);
+const seen = new Set(), look = async (what) => { if (seen.has(what)) return; seen.add(what); await g.step(12); await g.shot(name(what)); };
+const t0 = Date.now(); let last = 0;
+for (let n = 0; n < 9000 && Date.now() - t0 < 88000; n++) {
+  const s = await g.run(() => { const w = __world, m = w.match; for (let i = 0; i < 5 && !m.over; i++) { __step(50); for (let k = 0; k < 4 && w.game.state === 'play'; k++) w.game.update(0.05); } if (m.over) for (let i = 0; i < 16; i++) __step(50); const f = m.sides[1].squads.find((q) => q.busy > 0), foes = m.others(1).flatMap((k) => m.sides[k].squads), e = foes.find((q) => m.built.some((k) => k.side === 1 && Math.hypot(m.grid.x[k.tile] - q.x, m.grid.z[k.tile] - q.z) < 3)); return { phase: m.phase, tide: m.tide, t: m.clock / m.sea.seconds, state: w.game.state, page: w.hud.page, fight: f && [f.x, f.z, f.men.length], siege: e && [e.x, e.z], lit: m.shining[0] ?? 0, kind: m.sea.kind, hurt: m.built.filter((k) => k.hp < k.max * 0.6).length, out: m.in.length < 3 }; });
+  if (s.state === 'end' && s.page === 'end') { await look('the end'); break; }
+  if (s.fight?.[2] > 3 && !seen.has('fight')) { await W('camera.look(a[0], a[1], 15, true);', s.fight); await look('fight'); await W('camera.all(true);'); }
+  if (s.siege && !seen.has('siege') && s.hurt) { await W('camera.look(a[0], a[1], 20, true);', s.siege); await look('siege'); await W('camera.all(true);'); }
+  if (s.out && !seen.has('fallen')) { await W('const k = [2, 3].find((s) => m.sides[s].out) ?? 1; camera.look(m.grid.x[m.halls[k]], m.grid.z[m.halls[k]], 26, true);'); await look('fallen'); await W('camera.all(true);'); }
+  if (s.lit && s.phase === 'low' && s.t > 0.45) { if (!seen.has('lit')) await W('const i = m.houses(a, "light")[0].tile; camera.look(m.grid.x[i], m.grid.z[i], 22, true);', s.lit); await look('lit'); }
+  if (s.phase === 'high' && s.tide !== last && s.tide >= 4 && s.tide % 2 === 0) { last = s.tide; await W('camera.home();'); await g.step(60); await look(`high ${s.tide}`); await W('camera.all(true);'); }
+  if (s.phase === 'low' && s.t > 0.55 && s.tide >= 5 && s.kind === 'great') await look('great');
+}
+console.log(`${rivals} ${seed}: ${await W('return `tide ${m.tide}, ${world.game.state}, ${JSON.stringify(m.over)}, ${JSON.stringify(world.game.stats)}`;')}, ${((Date.now() - t0) / 1000).toFixed(0)} s`); console.log(JSON.stringify(await g.run(() => __saw))); if (process.env.NEWS) console.log((await g.run(() => __news)).join('\n')); check(await W('return world.game.state === "end";'), 'the match came to its end');
+if (await g.close()) process.exitCode = 1;

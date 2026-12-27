@@ -1,0 +1,19 @@
+{
+  "settings": {"skyTop": "#4f93c4", "skyHorizon": "#e9ddc8", "skyGround": "#5f8f97", "ambient": 0.85, "realistic": true, "exposure": 1, "bloom": 0.25, "haze": 0.12},
+  "objects": [
+    {"id": "game", "name": "Game", "scripts": [{"file": "scripts/game.js"}]},
+    {"id": "sun", "name": "Sun", "position": [-8, 14, 8], "rotation": [-46, 38, 0], "light": {"type": "sun", "color": "#fff0d6", "intensity": 1.15, "shadows": true}, "scripts": [{"file": "scripts/sun.js"}]},
+    {"id": "camera", "name": "Camera", "position": [-8, 32, 25], "rotation": [-54, 0, 0], "camera": {"fov": 36, "far": 600}, "scripts": [{"file": "scripts/camera.js"}]},
+    {"id": "board", "name": "Board", "scripts": [{"file": "scripts/board.js"}]},
+    {"id": "sea", "name": "Sea", "scripts": [{"file": "scripts/sea.js"}]},
+    {"id": "puffs", "name": "Puffs", "scripts": [{"file": "scripts/puffs.js"}]},
+    {"id": "town", "name": "Town", "scripts": [{"file": "scripts/town.js"}]},
+    {"id": "crowd", "name": "Crowd", "scripts": [{"file": "scripts/crowd.js"}]},
+    {"id": "ship", "name": "Ship", "scripts": [{"file": "scripts/ship.js"}]},
+    {"id": "hud", "name": "Screen", "scripts": [{"file": "scripts/hud.js"}]},
+    {"id": "hand", "name": "Hand", "scripts": [{"file": "scripts/hand.js"}]},
+    {"id": "signs", "name": "Signs", "scripts": [{"file": "scripts/signs.js"}]},
+    {"id": "sound", "name": "Sound", "scripts": [{"file": "scripts/sound.js"}]},
+    {"id": "note", "name": "Note", "position": [0, 2.5, 0], "rotation": [-15, 0, 0], "mesh": {"shape": "text", "text": "Archipelago\nPress Play (F5): scripts build the islands\nwhen the game starts, new ones every time", "color": "#fff4dc"}}
+  ]
+}
