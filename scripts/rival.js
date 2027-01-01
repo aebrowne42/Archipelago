@@ -5,7 +5,7 @@ import { ALONE, BUILDINGS, FINDS, KEEPER, OFFERS, PEOPLE, RIVALS, TROOPS } from 
 import { doneAt, homeward, isFree, partyOf, turns } from './people.js';
 import { hypot } from './exact.js';
 
-const GOODS = ['food', 'timber', 'pearls'];
+const GOODS = ['food', 'timber', 'pearls'], NEVER = -9;      // whoever tears nothing down does not pay pearls for battering rams
 export class Rival {
   constructor(match, side, name) {
     Object.assign(this, { match, side, name, plan: RIVALS[name] ?? KEEPER, wait: 1 });
@@ -89,8 +89,8 @@ export class Rival {
   }
 
   lesson() {
-    const { match: m, side, me } = this, peace = me.mind.peace, order = { baskets: 3, joinery: 2.2 + peace, gardens: 1.6 + peace, boots: 1.7, ranks: 2.4 - peace, points: 2.2 - peace, drums: 1.1 - peace * 0.6, walls: 0.8 + (m.houses(side, 'light').length ? 2 : 0), salts: 0.2 };
-    return Object.keys(order).filter((k) => !m.knows(side, k)).sort((a, b) => order[b] - order[a])[0];
+    const { match: m, side, me } = this, peace = me.mind.peace, order = { baskets: 3, joinery: 2.2 + peace, gardens: 1.6 + peace, boots: 1.7, ranks: 2.4 - peace, points: 2.2 - peace, rams: this.general.bold ? 0.9 - peace : NEVER, drums: 1.1 - peace * 0.6, walls: 0.8 + (m.houses(side, 'light').length ? 2 : 0), salts: 0.2 };
+    return Object.keys(order).filter((k) => !m.knows(side, k) && order[k] > NEVER).sort((a, b) => order[b] - order[a])[0];
   }
 
   /** What is good against the squads the others have? Whoever likes to attack wants more spears: they tear down walls. */

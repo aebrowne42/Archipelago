@@ -3,7 +3,7 @@
 // Then it is let go, so the next click is free for the next squad and cannot change the order by accident.
 // Whatever you want goes to game.order() as a list (see orders.js). With friends the answer takes a moment, so sounds and marks do not wait for it.
 import { Script, input, time, clamp } from 'spritez';
-import { world } from './world.js';
+import { isMe, world } from './world.js';
 import { Herd } from './kit.js';
 import { BUILDINGS } from './numbers.js';
 import { model } from './models.js';
@@ -102,11 +102,11 @@ export default class Hand extends Script {
     // Three places count: the ground (also the one you see through the water), the surface of the sea, and the sign above it
     const near = (thing, x, y, z, room = 1) => { const ground = world.board.heightAt(x, z), top = Math.max(ground, world.sea.object.position.y); for (const at of [ground, top, top + y]) { const p = signs.place(x, at, z), d = Math.hypot(p.x - m.x, p.y - m.y) / (this.snap * em * signs.zoom * 0.62 * room); if (d < least) { least = d; best = thing; } } };
     const armed = this.picked.size > 0;      // with chosen squads most clicks are for a place, so signs do not catch them from so far away
-    for (const f of match.finds) if (match.sees(me, f)) near({ find: f, tile: f.tile }, grid.x[f.tile], 0.95, grid.z[f.tile], armed && !urgent(f) ? 0.6 : f.floats ? 1.05 : 1);
-    for (const q of match.sides[me].squads) near({ squad: q, mine: true, tile: q.tile }, q.x, 1.9, q.z, armed ? 0.6 : 0.85);
-    for (const q of [...match.others(me).flatMap((s) => match.sides[s].squads), ...match.crabs]) near({ squad: q, tile: q.tile }, q.x, 1.7, q.z, armed ? 1.1 : 0.85);
-    if (!armed) for (const h of match.sites(me)) near({ tile: h.tile, house: h }, grid.x[h.tile], 1.35, grid.z[h.tile], 0.8);
-    if (!armed) match.sides[me].coming.forEach((k, n) => near({ coming: k, tile: k.tile }, grid.x[k.tile], 2 + n * 0.75, grid.z[k.tile], 0.6));
+    for (const f of match.finds) if (world.watch || match.sees(me, f)) near({ find: f, tile: f.tile }, grid.x[f.tile], 0.95, grid.z[f.tile], armed && !urgent(f) ? 0.6 : f.floats ? 1.05 : 1);
+    for (const q of this.squads()) near({ squad: q, mine: true, tile: q.tile }, q.x, 1.9, q.z, armed ? 0.6 : 0.85);
+    for (const q of [...(world.watch ? match.in : match.others(me)).flatMap((s) => match.sides[s].squads), ...match.crabs]) near({ squad: q, tile: q.tile }, q.x, 1.7, q.z, armed ? 1.1 : 0.85);
+    if (!armed && !world.watch) for (const h of match.sites(me)) near({ tile: h.tile, house: h }, grid.x[h.tile], 1.35, grid.z[h.tile], 0.8);
+    if (!armed && !world.watch) match.sides[me].coming.forEach((k, n) => near({ coming: k, tile: k.tile }, grid.x[k.tile], 2 + n * 0.75, grid.z[k.tile], 0.6));
     if (best) return best;
     if (tile < 0) return null;
     const n = match.isle[tile], home = n >= 0 && match.isles[n].home;
@@ -115,7 +115,8 @@ export default class Hand extends Script {
 
   // ---------------------------------------------------------------- orders
 
-  squads() { return world.match.sides[world.me].squads; }
+  /** Your squads. When you only look on, there are none. */
+  squads() { return world.watch ? [] : world.match.sides[world.me].squads; }
   chosen() { return this.squads().filter((q) => this.picked.has(q.id)); }
   /** Chooses a squad. A second click lets it go, but not a quick double click. `more`: together with the others that are chosen. */
   pick(squad, more = false) {
@@ -153,7 +154,17 @@ export default class Hand extends Script {
     });
   }
   /** Does this building belong to somebody else? */
-  theirs(house) { return !!house?.side && house.side !== world.me; }
+  theirs(house) { return !!house?.side && !isMe(house.side); }
+  /** The chosen squads stay on their island, whoever tries to lure them away. If all of them do that already, they are free again. */
+  fortify() {
+    const { game, hud, sound } = world, list = this.chosen(), on = !list.every((q) => q.hold), keep = input.held('shift');
+    if (!list.length) { this.no('Choose a squad first'); return; }
+    game.order(['hold', list.map((q) => q.id), on], ({ why, went = [] }) => {
+      if (!went.length) { this.no(why); return; }
+      sound?.play(on ? 'build' : 'pick'); hud.say(on ? 'Fortified: nobody lures them off the island.' : 'No longer fortified.');
+      if (!keep) for (const id of went) this.picked.delete(id);
+    });
+  }
   /** The chosen squads leave the sea floor on the shortest way. When none is chosen, all of them do. */
   retreat() {
     const { match, game, hud, sound } = world, list = (this.picked.size ? this.chosen() : this.squads()).filter((q) => atSea(match, q));
@@ -210,6 +221,7 @@ export default class Hand extends Script {
 
   keys() {
     const { game, hud, camera } = world, list = this.squads();
+    if (world.watch) { this.watchKeys(); return; }
     for (let n = 1; n <= 8; n++) if (input.pressed(String(n)) && list[n - 1]) {
       const q = list[n - 1], again = this.lastKey === n && time.now - this.lastAt < 0.45;
       if (input.held('shift') || !this.picked.has(q.id) || this.picked.size > 1) this.pick(q, input.held('shift'));      // a key always chooses. Only a click lets go again
@@ -218,6 +230,7 @@ export default class Hand extends Script {
     }
     if (input.pressed('q')) { this.picked = new Set(list.map((q) => q.id)); world.sound?.play('pick'); }
     if (input.pressed('r')) this.retreat();
+    if (input.pressed('f')) this.fortify();
     if (input.pressed('b')) game.order(['bell']);
     if (input.pressed('enter')) game.letOut();
     if (input.pressed('space')) { const a = hud.lastAlarm; if (a) camera.look(a.x, a.z, Math.min(camera.goal.far, 30)); }
@@ -228,6 +241,16 @@ export default class Hand extends Script {
     if (input.pressed('escape')) { if (this.mode) this.stop(); else if (hud.drawer) hud.drawer = false; else if (this.picked.size) this.picked.clear(); else hud.open('pause'); }
     if (input.pressed('p')) hud.open('pause');
   }
+  /** When you only look on: 1 to 3 go to an island, Q and E make the time slower or faster. */
+  watchKeys() {
+    const { game, hud, camera } = world;
+    for (const n of [1, 2, 3]) if (input.pressed(String(n))) hud.do(`see:${n}`);
+    if (input.pressed('q')) game.hurry(-1);
+    if (input.pressed('e')) game.hurry(1);
+    if (input.pressed('space')) { const a = hud.lastAlarm; if (a) camera.look(a.x, a.z, Math.min(camera.goal.far, 30)); }
+    if (input.pressed('h', 'm')) camera.all();
+    if (input.pressed('escape', 'p')) hud.open('pause');
+  }
 
   /** Lights up hexes, and draws the ways that people and squads take, or would take. */
   show2() {
@@ -235,7 +258,7 @@ export default class Hand extends Script {
     if (!match || !board?.hexes) return;
     const h = this.hover, { grid } = match, lit = new Map();
     if (this.mode) for (const i of this.places) lit.set(i, ['good', 0.5]);
-    if (h && h.tile >= 0) lit.set(h.tile, this.mode ? [h.ok ? 'point' : 'bad', 1] : h.squad && !h.mine || (this.theirs(h.house) && this.picked.size) ? ['bad', 0.9] : ['point', h.find || h.mine || this.picked.size ? 0.7 : 0.28]);
+    if (h && h.tile >= 0) lit.set(h.tile, this.mode ? [h.ok ? 'point' : 'bad', 1] : (h.squad && !h.mine && !world.watch) || (this.theirs(h.house) && this.picked.size) ? ['bad', 0.9] : ['point', h.find || h.mine || this.picked.size ? 0.7 : 0.28]);
     if (this.mark) lit.set(this.mark.tile, [this.mark.how, clamp(this.mark.t * 2, 0, 1)]);
     for (const id of this.picked) { const q = this.squads().find((k) => k.id === id); if (q && !lit.has(q.tile)) lit.set(q.tile, ['point', 0.45]); }
     const now = JSON.stringify([...lit]);
@@ -245,11 +268,11 @@ export default class Hand extends Script {
     // The ways: of the first chosen squad or the closest free person to the place under the mouse, and of squads that are already going (just after an order, or under the mouse)
     this.trails = [];
     if (h && h.tile >= 0 && !this.mode && world.game.state === 'play') {
-      const all = this.chosen(), [q] = all, s = this.aims(h) ? { from: q, reach: match.spread(me, q.tile, { ...match.slowest(all), people: false }) } : h.find && !urgent(h.find) ? this.walker(h.find) : null;
+      const all = this.chosen(), [q] = all, s = this.aims(h) ? { from: q, reach: match.spread(me, q.tile, { ...match.slowest(all), people: false }) } : h.find && !world.watch && !urgent(h.find) ? this.walker(h.find) : null;
       if (s && s.reach.at[h.tile] < Infinity) { h.at = s.reach.at[h.tile]; let i = h.tile; const way = [[grid.x[i], grid.z[i]]]; while (s.reach.before[i] >= 0) { const n = s.reach.before[i]; way.push([(grid.x[i] + grid.x[n]) / 2, (grid.z[i] + grid.z[n]) / 2]); i = n; } way.push([s.from.x, s.from.z]); this.trails.push(way.reverse()); }
       else if (s) h.at = Infinity;
     }
-    const over = world.hud.over ?? '', going = new Set([...(this.went?.squads ?? []), ...this.squads().filter((q) => h?.squad === q || over === `squad:${q.id}`)]);
+    const over = world.hud.over ?? '', going = new Set([...(this.went?.squads ?? []), ...this.squads().filter((q) => h?.squad === q || over === `squad:${q.id}`), ...(world.watch && h?.squad ? [h.squad] : [])]);
     for (const q of going) if (q.way.length) this.trails.push([[q.x, q.z], ...q.way.map((g) => [g.x + (q.ox ?? 0), g.z + (q.oz ?? 0)])]);
     this.dots.begin();
     const flow = (performance.now() * 0.0011) % 0.55;

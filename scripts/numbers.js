@@ -112,11 +112,11 @@ export const CLAIM = 6;           // seconds a squad has to stand there alone
 export const SPOILS = 0.5;        // whoever tears something down gets this share of what it cost, and for a Hall this share of everything in the stores. The island is then free, and can be taken in the same way
 
 // ---- soldiers ----
-// `beats`: half as much damage again against those.
+// `beats`: half as much damage again against those. `cover`: this part of every arrow still hurts them when they are fortified. Spears have shields.
 export const TROOPS = {
-  spears: { name: 'Spears', cost: { food: 14, timber: 6 }, hp: 36, damage: 6, every: 1, reach: 0.95, look: 4.4, speed: 1.6, wade: WADE.feet, siege: 1, beats: 'stilts', says: 'Sturdy. They hold the line, and topple stilt walkers.' },
-  bows: { name: 'Bows', cost: { food: 11, timber: 11 }, hp: 23, damage: 5, every: 1.35, reach: 5, look: 5.6, speed: 1.65, wade: WADE.feet, siege: 0.6, beats: 'spears', says: 'Shoot from three hexes away. Good against spears.' },
-  stilts: { name: 'Stilt walkers', short: 'Stilts', cost: { food: 16, timber: 10 }, hp: 31, damage: 6.5, every: 1, reach: 1.05, look: 4.6, speed: 2.35, wade: WADE.stilts, siege: 0.8, beats: 'bows', says: 'Fast, and they wade where others drown. They catch archers and gatherers.' },
+  spears: { name: 'Spears', cost: { food: 14, timber: 6 }, hp: 36, damage: 6, every: 1, reach: 0.95, look: 4.4, speed: 1.6, wade: WADE.feet, siege: 1, cover: 0.08, beats: 'stilts', says: 'Sturdy. They hold the line, and topple stilt walkers.' },
+  bows: { name: 'Bows', cost: { food: 11, timber: 11 }, hp: 23, damage: 5, every: 1.35, reach: 5, look: 5.6, speed: 1.65, wade: WADE.feet, siege: 0.6, cover: 0.7, beats: 'spears', says: 'Shoot from three hexes away. Good against spears.' },
+  stilts: { name: 'Stilt walkers', short: 'Stilts', cost: { food: 16, timber: 10 }, hp: 31, damage: 6.5, every: 1, reach: 1.05, look: 4.6, speed: 2.35, wade: WADE.stilts, siege: 0.8, cover: 0.4, beats: 'bows', says: 'Fast, and they wade where others drown. They catch archers and gatherers.' },
   crab: { name: 'Giant crab', hp: 95, damage: 10, every: 1.5, reach: 1.15, look: 3.3, speed: 1.35, wade: 9, siege: 0 },
 };
 export const SQUAD = 5;           // soldiers in a squad
@@ -125,6 +125,10 @@ export const SIEGE = 5;           // when an enemy squad is closer than so many 
 // High tide is a time to rest. `man`: seconds until a squad on its own land finds one new soldier. `wounds` and `walls`: how much heals each second
 export const MEND = { man: 5, wounds: 0.12, walls: 0.012 };
 export const BEATS = 1.5;         // how much harder you hit those you are good against
+export const RAMS = 1.75;         // how much harder soldiers hit buildings once they know the lesson of the battering rams
+// A fortified squad stays on its island, whoever tries to lure it away. It only goes so many metres out on the beach (`beach`) to fight somebody there.
+// After `dig` seconds on the island it has cover. Then only a part of every blow gets through (`blows`), and of every arrow as much as `cover` of the troop says, above in TROOPS
+export const FORTIFY = { dig: 3, beach: 0.75, blows: 0.8 };
 export const CRAB_FOOD = 5;       // food for whoever kills a crab
 export const CRABS = [0, 0, 1, 1, 2, 2, 2];   // on every third of the map, at the first, second, third... tide
 
@@ -155,6 +159,7 @@ export const LORE = {
   walls: { name: 'Stone walls', of: 'land', says: 'Buildings are twice as strong, and towers hit harder.' },
   ranks: { name: 'Full ranks', of: 'storm', says: 'Six soldiers in a squad instead of five.' },
   points: { name: 'Sharp points', of: 'storm', says: 'Your soldiers hit a quarter harder.' },
+  rams: { name: 'Battering rams', short: 'Rams', of: 'storm', says: 'Your soldiers tear buildings down three quarters faster, the Hall too.' },
   drums: { name: 'Drums', of: 'storm', says: 'Your squads march a quarter faster.' },
 };
 export const LORE_PRICE = { first: 5, more: 3 };   // pearls. Every lesson costs three more than the one before

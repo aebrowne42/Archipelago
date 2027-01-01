@@ -1,7 +1,7 @@
 // Do the rules do what they promise? node rules.mjs
 // The sea turns by itself and gives signs, everything can be built at any time, what is not finished can be taken back, boats come home,
 // all three islands are equal, and a match goes on when one of them has fallen.
-import { Match } from '../../scripts/match.js'; import { Rival } from '../../scripts/rival.js'; import { ALONE, BUILDINGS, CLAIM, DRILL, FINDS, OFFERS, OMENS, PEOPLE, SHIP, SPOILS, TROOPS } from '../../scripts/numbers.js'; import { highSeconds } from '../../scripts/tide.js'; import { feared, waters } from '../../scripts/people.js';
+import { Match } from '../../scripts/match.js'; import { Rival } from '../../scripts/rival.js'; import { ALONE, BUILDINGS, CLAIM, DRILL, FINDS, OFFERS, OMENS, PEOPLE, RAMS, SHIP, SPOILS, TROOPS } from '../../scripts/numbers.js'; import { obey } from '../../scripts/orders.js'; import { highSeconds } from '../../scripts/tide.js'; import { feared, waters } from '../../scripts/people.js';
 let ok = 0, bad = 0;
 const check = (good, what) => { if (good) ok++; else { bad++; console.log('  WRONG:', what); } }, same = (a, b, what) => check(JSON.stringify(a) === JSON.stringify(b), `${what}: ${JSON.stringify(a)} instead of ${JSON.stringify(b)}`);
 const run = (m, seconds, each) => { const seen = []; for (let t = 0; t < seconds && !m.over; t += 0.1) { m.step(0.1); for (const e of m.events.splice(0)) seen.push({ ...e, at: +t.toFixed(1), left: +m.left.toFixed(1), phase: m.phase }); each?.(m); } return seen; };
@@ -127,5 +127,15 @@ for (const [seed, kind] of [[3, 'small'], [5, 'middle'], [8, 'middle'], [11, 'gr
 { // Saving, and going on
   const m = fresh(), r = [1, 2, 3].map((k) => new Rival(m, k, 'fair')); while (m.tide < 4) { r.forEach((k) => k.step(0.1)); m.step(0.1); } run(m, 12, () => r.forEach((k) => k.step(0.1)));
   const text = m.pack(), k = Match.unpack(text); same(JSON.parse(k.pack()), JSON.parse(text), 'nothing is forgotten'); run(m, 60); run(k, 60); same(JSON.parse(JSON.stringify(k.sides.slice(1).map((s) => s.stock))), m.sides.slice(1).map((s) => s.stock), 'it goes on in the same way');
+}
+{ // Fortified squads, and the lesson of the battering rams
+  const m = fresh({ waits: true }), me = m.sides[1], q = me.squads[0], isle = m.isles.find((k) => !k.home), sea = m.grid.x.map((_, i) => i).find((i) => m.height[i] < -1 && m.kind[i] === 'sea'), put = (tile) => Object.assign(q, { x: m.grid.x[tile], z: m.grid.z[tile], tile, post: tile, way: [], goal: null, hold: false });
+  same(obey(m, 1, ['hold', [q.id], true]).why, '', 'a squad at home can fortify'); check(q.hold, 'and then it is fortified'); same(obey(m, 1, ['hold', [q.id], false]).why, '', 'and no longer'); check(!q.hold, 'then it is free again');
+  put(sea); check(obey(m, 1, ['hold', [q.id], true]).why && !q.hold, 'nobody fortifies on the sea floor'); check(obey(m, 1, ['hold', [q.id], 'yes']).why && obey(m, 1, ['hold', 'all', true]).why, 'nonsense does nothing');
+  put(m.halls[1]); obey(m, 1, ['hold', [q.id], true]); const other = m.isles[0].tiles.find((i) => m.grid.steps(i, m.halls[1]) === 2 && m.kind[i] !== 'rock'); obey(m, 1, ['march', [q.id], 'tile', other]); check(q.hold, 'on their own island they can walk about and stay fortified'); m.begin(); run(m, 25); obey(m, 1, ['march', [q.id], 'tile', isle.middle]); check(!q.hold, 'an order to go somewhere else ends it');
+  put(isle.middle); obey(m, 1, ['hold', [q.id], true]); check(Match.unpack(m.pack()).sides[1].squads[0].hold, 'a saved match remembers it');
+  // The same squad tears at the same Hall for the same time, without the lesson and with it
+  const hurt = (lore) => { const k = fresh({ waits: true }), s = k.sides[1].squads[0], hall = k.halls[2], at = k.grid.near[hall].find((i) => k.height[i] >= 0 && k.kind[i] !== 'rock'); k.sides[2].squads = []; k.sides[2].people = []; k.sides[1].lore = lore; Object.assign(s, { x: k.grid.x[at], z: k.grid.z[at], tile: at, post: at, way: [] }); s.men.forEach((o, n) => { o.x = s.x + n * 0.1; o.z = s.z; }); k.order(1, s.id, { house: hall }); run(k, 8); return BUILDINGS.hall.hp - k.house[hall].hp; }, plain = hurt([]), rams = hurt(['rams']);
+  check(plain > 0 && Math.abs(rams / plain - RAMS) < 0.12, `battering rams: ${Math.round(rams)} instead of ${Math.round(plain)} damage`);
 }
 console.log(`${ok} promises kept, ${bad} broken`); process.exitCode = bad ? 1 : 0;

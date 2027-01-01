@@ -1,8 +1,8 @@
 // How a rival leads its squads: it defends what it has, marches against somebody, takes little islands, and hunts.
 // An army gathers on a little island close to its goal, looks how strong the others are, and then goes on together. So you can see it coming,
 // and whoever is well defended is often left alone. Whom it goes for depends on its temper, which is in numbers.js, and on who has hurt it.
-import { TROOPS } from './numbers.js';
-import { offTheSeaFloor } from './fight.js';
+import { RAMS, TROOPS } from './numbers.js';
+import { dugIn, offTheSeaFloor } from './fight.js';
 import { hypot } from './exact.js';
 
 const WORTH = { spears: 1, bows: 1.05, stilts: 1.15, crab: 2.1 };
@@ -53,7 +53,7 @@ export class General {
     for (const q of [...me.squads]) {
       q.call = m.lastCalls(side, { speed: TROOPS[q.kind].speed, wade: TROOPS[q.kind].wade, people: false });
       if (m.phase === 'low' && m.height[q.tile] < 0 && q.call[q.tile] - m.clock < plan.care * 0.7) { offTheSeaFloor(m, q); q.done = true; continue; }
-      if (q.done && m.rising) continue;
+      if (q.hold || (q.done && m.rising)) continue;                                              // fortified by a person for whom the computer only fills in: it stays
       q.done = false;
       if (q.busy <= 0) { free.push(q); continue; }
       if (q.flee || war?.army.includes(q.id) || this.nearHome(q)) continue;                    // an army decides together, see campaign()
@@ -125,7 +125,7 @@ export class General {
 
   /** Would these squads tear down the Hall before too many of them have fallen? */
   canTake(s, army, seen) {
-    const { match: m } = this, hurt = army.reduce((sum, q) => sum + q.men.length * TROOPS[q.kind].damage * TROOPS[q.kind].siege / TROOPS[q.kind].every, 0), seconds = m.house[m.halls[s]].hp / Math.max(hurt, 1) + 6;
+    const { match: m } = this, hurt = army.reduce((sum, q) => sum + q.men.length * TROOPS[q.kind].damage * TROOPS[q.kind].siege / TROOPS[q.kind].every, 0) * (m.knows(this.side, 'rams') ? RAMS : 1), seconds = m.house[m.halls[s]].hp / Math.max(hurt, 1) + 6;
     const lost = seconds * (this.walls(s) - 0.4) * 0.06;                                         // the Hall and a tower take a squad in about fifteen seconds
     return total(army) > (seen + lost) * 1.15;
   }
@@ -196,7 +196,7 @@ export class General {
       if (isle.owner === side || m.truce(isle.owner, side) || (isle.home && !m.sides[isle.home].out) || (isle.owner && !bold && me.grudge[isle.owner] < 1)) continue;
       if (shy && m.others(side).some((s) => grid.steps(isle.middle, this.hall) > grid.steps(isle.middle, m.halls[s]))) continue;
       if (me.squads.some((q) => (q.goal?.tile !== undefined && m.isle[q.goal.tile] === n) || m.isle[q.tile] === n)) continue;
-      const guards = total([...enemies, ...m.crabs].filter((q) => grid.steps(q.tile, isle.middle) <= 5));
+      const near = [...enemies, ...m.crabs].filter((q) => grid.steps(q.tile, isle.middle) <= 5), guards = total(near) + total(near.filter((q) => dugIn(m, q))) * 0.5;      // whoever is fortified counts half as much again
       let best = null, soon = Infinity;
       for (const q of free) { const at = this.reach(q).at[isle.middle]; if (at < soon && powerOf(q) > guards * 1.15) { soon = at; best = q; } }
       if (best && soon + 7 < m.sea.seconds && soon - clock < 60) { this.order(best, { tile: isle.middle }); free.splice(free.indexOf(best), 1); }
@@ -223,7 +223,7 @@ export class General {
   /** At high tide the squads that are home wait at the shores that look at the others. */
   station() {
     const { match: m, side } = this, { grid } = m, others = m.others(side), free = new Set(m.isles[side - 1].tiles.filter((i) => !m.house[i]));
-    this.me.squads.filter((q) => m.isle[q.tile] === side - 1 && !q.busy).forEach((q, k) => {
+    this.me.squads.filter((q) => m.isle[q.tile] === side - 1 && !q.busy && !q.hold).forEach((q, k) => {
       const to = m.halls[others[k % others.length]], [spot] = [...free].sort((a, b) => grid.steps(a, to) - grid.steps(b, to));
       free.delete(spot);
       if (spot !== undefined && spot !== q.tile) this.order(q, { tile: spot });

@@ -2,7 +2,7 @@
 import { ui } from 'spritez';
 import { icon } from './icons.js';
 import { CHARACTERS, NOBODY, YOU } from './numbers.js';
-import { world } from './world.js';
+import { isMe, world } from './world.js';
 
 export const GOODS = ['food', 'timber', 'pearls'];
 // These pictures show cloth in the colour of their owner. In the folder itself it is orange, and every other character has a folder of their own (make-pictures.mjs in the workshop)
@@ -24,7 +24,7 @@ export const label = (thing) => thing.short ?? thing.name;
 export function meet(m) {
   world.folk = [NOBODY, ...m.seats.map(({ who, mind, name }, i) => {
     const it = CHARACTERS[who] ?? (who === 'you' ? YOU : NOBODY);
-    return i + 1 === world.me ? { ...it, ...YOU, who, color: it.color, ink: it.ink, sign: it.sign, role: it.name } : name && !mind ? { ...it, who, name, role: it.name, many: false, says: `${it.name}. ${it.says}`, friend: true } : { ...it, who, role: '' };
+    return isMe(i + 1) ? { ...it, ...YOU, who, color: it.color, ink: it.ink, sign: it.sign, role: it.name } : name && !mind ? { ...it, who, name, role: it.name, many: false, says: `${it.name}. ${it.says}`, friend: true } : { ...it, who, role: '' };
   })];
 }
 /** Who lives there? 0 is nobody. */

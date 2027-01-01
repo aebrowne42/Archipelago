@@ -34,10 +34,11 @@ export default class Hud extends Script {
         <div class="clock panel" data-tip="clock"><div class="row"><span class="moonsign"></span><div class="name"><h2></h2><em></em></div>${GAUGE}<div class="time"></div></div><div class="next"></div></div><div class="omen"></div>
         <div class="corner"><div class="foes panel"></div><button data-do="help" data-tip="help">${icon('book')}</button><button data-do="pause" data-tip="pause">${icon('pause')}</button></div>
         <div class="news"></div><div class="banner"><h1></h1><p></p></div><div class="hint hidden"></div>${MAP}${barParts()}
+        <div class="speeds panel"><em>You only look on</em>${[0, 1, 2, 4, 8].map((n) => `<button data-do="speed:${n}" data-tip="speed:${n}">${n ? `${n}×` : icon('pause')}</button>`).join('')}</div>
       </div>
       <div class="page"></div><div class="party"></div><div class="tip panel hidden"></div>${WARM}</div>`, { at: 'screen' }).querySelector('.tides');
     const q = (s) => this.root.querySelector(s);
-    this.el = Object.fromEntries(['play', 'stores', 'clock', 'omen', 'news', 'ship', 'banner', 'hint', 'fighters', 'lessons', 'bar', 'tip', 'page', 'foes', 'party'].map((n) => [n, q(`.${n}`)]));
+    this.el = Object.fromEntries(['play', 'stores', 'clock', 'omen', 'news', 'ship', 'banner', 'hint', 'fighters', 'lessons', 'bar', 'tip', 'page', 'foes', 'party', 'speeds'].map((n) => [n, q(`.${n}`)]));
     this.signs = q('.signs');
     this.kept = new WeakMap();
     this.items = [];
@@ -77,8 +78,8 @@ export default class Hud extends Script {
     paint('mine', my.sign[0]); paint('going', `${my.sign[0]}cc`); paint('myword', my.sign[1]); paint('chosen', my.bright ?? my.color);
     this.items.splice(0).forEach((i) => i.el.remove()); this.lastAlarm = null; this.drawer = false; this.sinceHigh = 0; this.waryAt = 0; this.willAt = null; this.visitors = [0, 0, 0, 0];
   }
-  /** You only look on: your Hall has fallen, but the others play on. */
-  get watching() { return !!this.match?.sides[world.me]?.out; }
+  /** You only look on: the computer plays all three, or your Hall has fallen and the others play on. */
+  get watching() { return world.watch || !!this.match?.sides[world.me]?.out; }
 
   option(name, value) { this.options[name] = value; save.set('options', this.options); if (name === 'hints' && value) { this.seen.clear(); save.set('hints', []); } }
 
@@ -101,17 +102,17 @@ export default class Hud extends Script {
     const verbs = {
       build: () => hand.choose(x), muster: () => buy(match.mayMuster(me, x), ['muster', x]), welcome: () => buy(match.mayWelcome(me), ['welcome']), moon: () => buy(match.mayMove(me, Number(x)), ['moon', Number(x)]), take: () => buy(match.mayTake(me, x), ['take', x]), refuse: () => game.order(['refuse']),
       lore: () => { this.drawer = !this.drawer; hand.stop(); }, learn: () => { if (!match.knows(me, x)) buy(match.mayLearn(me, x), ['learn', x], () => { this.drawer = !match.mayLearn(me, ''); }); },      // stays open as long as there are pearls for more
-      out: () => game.letOut(), undo: () => game.order(['undo']), bell: () => game.order(['bell']), all: () => { const all = match.sides[me].squads.map((q) => q.id); hand.picked = new Set(hand.picked.size === all.length ? [] : all); sound?.play('pick'); },
+      out: () => game.letOut(), undo: () => game.order(['undo']), bell: () => game.order(['bell']), all: () => { const all = match.sides[me].squads.map((q) => q.id); hand.picked = new Set(hand.picked.size === all.length ? [] : all); sound?.play('pick'); }, hold: () => hand.fortify(),
       squad: () => { const s = match.sides[me].squads.find((q) => q.id === Number(x)); if (!s) return; if (e?.detail > 1) camera.look(s.x, s.z); hand.pick(s, e?.shiftKey); },
       go: () => { const [a, b] = x.split(' ').map(Number); camera.look(a, b, Math.min(camera.goal.far, 30)); }, hint: () => this.endHint(true), hints: () => { this.option('hints', false); this.endHint(true); },
       pause: () => this.open('pause'), help: () => this.open('help'), back: () => this.open(game.state === 'title' ? 'title' : this.page === 'help' && this.before === 'pause' ? 'pause' : ''),
       see: () => { const { grid } = match, i = match.halls[Number(x)]; camera.look(grid.x[i], grid.z[i], Math.min(camera.goal.far, 34)); },
       // Two of the three rivals live next to you. Whoever is clicked comes, or stays away
       rival: () => { const two = this.rivals, third = Object.keys(RIVALS).find((k) => !two.includes(k)); this.rivals = two.includes(x) ? [...two.filter((k) => k !== x), third] : [two[1], x]; save.set('rivals', this.rivals); this.open('title'); },
-      start: () => game.begin(this.rivals), continue: () => game.goOn(), title: () => game.title(), once: () => game.begin(match.rivals), pace: () => { this.option('pace', x); this.open('title'); }, friends: () => this.open('friends'),
+      start: () => game.begin(this.rivals), continue: () => game.goOn(), title: () => game.title(), once: () => (world.watch ? game.watch() : game.begin(match.rivals)), watch: () => game.watch(), speed: () => { game.speed = Number(x); }, pace: () => { this.option('pace', x); this.open('title'); }, friends: () => this.open('friends'),
       ...lobbyVerbs(this, x),
     };
-    if (['lore', 'pause', 'help', 'back', 'rival', 'start', 'continue', 'pace', 'title', 'friends'].includes(verb)) sound?.play('pick');
+    if (['lore', 'pause', 'help', 'back', 'rival', 'start', 'continue', 'pace', 'title', 'friends', 'watch', 'speed'].includes(verb)) sound?.play('pick');
     verbs[verb]?.();
   }
 
@@ -154,7 +155,7 @@ export default class Hud extends Script {
   endHint(byHand) { if (this.hint) { this.seen.add(this.hint.id); save.set('hints', [...this.seen]); this.hint = null; if (byHand) this.hintRest = 0.4; } this.el.hint.classList.add('hidden'); }
   hints(dt) {
     const m = this.match;
-    if (!this.options.hints || this.page || this.drawer) { this.el.hint.classList.add('hidden'); return; }
+    if (world.watch || !this.options.hints || this.page || this.drawer) { this.el.hint.classList.add('hidden'); return; }
     if (this.hint && (this.hint.until(m) || !this.hint.when(m))) this.endHint();
     if ((this.hintRest = Math.max(0, (this.hintRest ?? 0) - dt)) > 0) return;
     this.hint ??= HINTS.find((h) => !this.seen.has(h.id) && h.when(m) && !h.until(m)) ?? null;
@@ -170,7 +171,8 @@ export default class Hud extends Script {
     drawParty(this);
     if (!m || game.state === 'title') { this.tip(); return; }
     const me = m.sides[world.me], { stores } = this.el, will = this.will(m);
-    this.el.play.classList.toggle('watching', this.watching);
+    this.el.play.classList.toggle('watching', this.watching); this.el.play.classList.toggle('nobody', world.watch);
+    if (world.watch) for (const b of this.el.speeds.querySelectorAll('button')) this.put(b, b.dataset.do === `speed:${game.speed}` ? 'on' : '', 'class');
     this.sinceHigh = (this.sinceHigh ?? 0) + dt;
     GOODS.forEach((g) => { const el = stores.querySelector(`.${g}`); if (this.put(el.children[1], String(me.stock[g]))) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } this.put(el.children[2], will[g] ? `+${will[g]}` : ''); });
     // Who can be sent? Everybody who has nothing to do or is out by themselves. It lights up when something waits for your click

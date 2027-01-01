@@ -1,18 +1,19 @@
 // The heart of the game: starts a match, lets the time run, saves, and tells everybody what has happened.
 // It knows two kinds of matches. Alone, the time runs here and your orders are done at once. With friends, party.js is told by the host how far
 // the time may run, and your orders are done as soon as they come back from there.
-import { Script, save, scene, time } from 'spritez';
+import { Script, clamp, save, scene, time } from 'spritez';
 import { world } from './world.js';
 import { Match } from './match.js';
 import { Rival } from './rival.js';
-import { Round } from './round.js';
+import { BEAT, Round } from './round.js';
 import { obey } from './orders.js';
 import { meet } from './bits.js';
 import { dress } from './paint.js';
-import { PACE } from './numbers.js';
+import { PACE, RIVALS } from './numbers.js';
 import './party.js';
 
 const VIEWS = ['board', 'town', 'crowd', 'ship', 'puffs', 'signs', 'hand', 'hud', 'sound'];
+const SPEEDS = [0, 1, 2, 4, 8];      // when you only look on, the time can run faster
 const VERSION = 3;           // of the saved game. What an older version of the rules has saved is not opened any more
 
 export default class Game extends Script {
@@ -45,11 +46,11 @@ export default class Game extends Script {
     before?.(round);
     this.show(round);
   }
-  /** From now on everybody shows this match, and `me` is the side you play. */
-  show(round, me = 1) {
+  /** From now on everybody shows this match, and `me` is the side you play. `watch`: you play none, and only look on. */
+  show(round, me = 1, watch = false) {
     const match = this.match = world.match = round.match;
     this.round = round;
-    world.me = me;
+    world.me = me; world.watch = watch;
     this.greet();
     for (const v of VIEWS) { world[v]?.clear?.(); world[v]?.show?.(match); }
   }
@@ -68,11 +69,32 @@ export default class Game extends Script {
     this.play(m, rivals);
     this.enter();
   }
+  /**
+   * You only look on while the computer plays all three islands. Every step is equally long, whatever the speed, so the same number and the same three always give
+   * the same match: replay.mjs in the workshop can play it again and write down what happened. That is why `stores` does not count here.
+   */
+  watch(names = Object.keys(RIVALS).sort(() => Math.random() - 0.5), seed = Math.floor(Math.random() * 1e6)) {
+    const longer = (PACE[world.hud?.options.pace] ?? PACE.lively).longer * this.tides;
+    this.state = 'play'; this.speed = 1; this.owed = 0;
+    this.seen = { seed, names, longer };
+    this.show(Round.begin({ seed, longer, seats: names.map((k) => ({ who: k, mind: k })) }), 1, true);
+    this.enter();
+  }
+  /** One step faster (1) or slower (-1). */
+  hurry(way) { this.speed = SPEEDS[clamp(SPEEDS.indexOf(this.speed) + way, 0, SPEEDS.length - 1)]; world.sound?.play('pick'); }
+  /** Lets the time run while you look on. If the computer cannot keep up, it goes as fast as it can. */
+  run(dt) {
+    const begun = performance.now();
+    this.owed = Math.min(this.owed + dt * this.speed, 0.5);
+    for (; this.owed >= BEAT && !this.match.over && performance.now() - begun < 14; this.owed -= BEAT) this.round.step(BEAT);
+  }
   /** A match with friends begins, or you come back to one. `again`: you have been in it all the time, so the camera stays where it is. */
   join(round, me, again) { this.state = 'play'; this.show(round, me); if (!again) this.enter(); }
   enter() {
     const { match } = this, low = match.phase === 'low', again = low || match.tide > 1;
-    world.hud.open(''); world.camera.all(true); world.camera.home();
+    world.hud.open(''); world.camera.all(true);
+    if (world.watch) { world.hud.herald('Archipelago', 'Three neighbours, one sea. You only look on.'); return; }
+    world.camera.home();
     world.hud.herald(again ? `Tide ${match.tide}` : 'Archipelago', low ? 'The sea is out.' : again ? 'High tide. Nobody can reach you now.' : 'This is your island. Build!');
   }
 
@@ -81,7 +103,7 @@ export default class Game extends Script {
    * `then` gets the answer: { why }, and '' means that it was possible.
    */
   order(list, then) {
-    if (this.state !== 'play') return;
+    if (this.state !== 'play' || world.watch) return;
     if (world.party) { world.party.order(list, then); return; }
     const answer = obey(this.match, world.me, list);
     then?.(answer);
@@ -96,19 +118,19 @@ export default class Game extends Script {
     catch (e) { console.warn('The saved game could not be opened', e.message); save.set('match', null); world.hud.open('title'); }
   }
   write() {
-    if (this.state !== 'play' || world.party || this.match.phase !== 'high') return;
+    if (this.state !== 'play' || world.party || world.watch || this.match.phase !== 'high') return;
     this.sinceSaved = 0;
     save.set('match', { version: VERSION, tide: this.match.tide, rivals: this.match.rivals, data: this.match.pack() });
   }
   title(page = 'title') { this.write(); this.state = 'title'; time.scale = 1; this.behind(); world.hud.open(page); }
 
   /** The sea falls by itself. This is for everybody who does not want to wait that long. With friends, all of them have to agree. */
-  letOut() { if (this.state === 'play' && this.match.phase === 'high' && !world.hud.page) { this.write(); this.order(['fall']); } }
+  letOut() { if (this.state === 'play' && !world.watch && this.match.phase === 'high' && !world.hud.page) { this.write(); this.order(['fall']); } }
 
   update(dt) {
     const { match } = this;
     if (!match) return;
-    if (world.party?.playing) world.party.run(); else this.round.step(dt);
+    if (world.party?.playing) world.party.run(); else if (world.watch) this.run(dt); else this.round.step(dt);
     if (match.over && this.state === 'title') { this.behind(); return; }
     for (const e of match.events.splice(0)) {
       if (e.type === 'fallen') this.lastFallen = e.side;
@@ -126,7 +148,7 @@ export default class Game extends Script {
   finish(e) {
     this.state = 'end';
     const { match } = this, at = match.halls[e.how === 'conquest' ? this.lastFallen ?? e.side : e.side];      // where it was decided
-    if (!world.party) {
+    if (!world.party && !world.watch) {
       save.set('match', null);
       if (e.side === world.me) { const won = save.get('won', {}); for (const k of match.rivals) won[k] = (won[k] ?? 0) + 1; save.set('won', won); }
     }

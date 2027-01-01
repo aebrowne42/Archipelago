@@ -1,6 +1,6 @@
 // The small map in the corner: whose land is whose, what has fallen dry, and who is where. A click goes there,
 // and with chosen squads a right click sends them there.
-import { aside, world } from './world.js';
+import { aside, isMe, world } from './world.js';
 import { folk } from './bits.js';
 
 const SIZE = 264, dpr = SIZE / 2;                                                  // the picture is so many pixels wide
@@ -33,7 +33,7 @@ export function drawMap(hud) {
   const dot = (x, z, r, fill, line, wide = 1.6) => { c.beginPath(); c.arc(...spot(x, z), r, 0, 7); c.fillStyle = fill; c.fill(); c.lineWidth = wide; c.strokeStyle = line; c.stroke(); };
   for (const s of m.in) { const h = m.halls[s], [x, y] = spot(grid.x[h], grid.z[h]); c.fillStyle = folk(m, s).color; c.strokeStyle = '#fff'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(x - 6, y + 5); c.lineTo(x - 6, y - 1); c.lineTo(x, y - 7); c.lineTo(x + 6, y - 1); c.lineTo(x + 6, y + 5); c.closePath(); c.fill(); c.stroke(); }
   for (const h of m.built) if (h.type === 'light' && h.stage === 3) dot(grid.x[h.tile], grid.z[h.tile], 5 + Math.sin(now * 0.006) * 1.5, '#ffe27a', '#7a4a0c');
-  for (const s of [...m.in].reverse()) for (const q of m.sides[s].squads) dot(q.x, q.z, 3.6, folk(m, s).color, s === world.me ? '#fff' : '#10252e');
+  for (const s of [...m.in].reverse()) for (const q of m.sides[s].squads) dot(q.x, q.z, 3.6, folk(m, s).color, isMe(s) ? '#fff' : '#10252e');
   // Rings where something bad happens
   hud.pings = (hud.pings ?? []).filter((p) => now - p.at < 2800 && now >= p.at);
   for (const p of hud.pings) { const t = ((now - p.at) % 900) / 900; c.beginPath(); c.arc(...spot(p.x, p.z), 4 + t * 15, 0, 7); c.lineWidth = 2.5; c.strokeStyle = `rgba(255,70,45,${1 - t})`; c.stroke(); }

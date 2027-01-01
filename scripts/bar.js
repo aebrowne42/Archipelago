@@ -50,10 +50,10 @@ export function drawBar(hud) {
 /** Your squads, and those that are still being drilled. They stand at the left edge, whatever the sea does. */
 function drawSquads(hud, m, me, hand) {
   const five = (share) => Math.round(share * 20) * 5, wet = (q) => q.haste === 'now' || q.haste === 'lost';
-  const units = me.squads.map((q, n) => `<button class="unit${hand?.picked.has(q.id) ? ' on' : ''}${wet(q) ? ' wet' : ''}" data-do="squad:${q.id}" data-tip="squad:${q.id}"><span class="key">${n + 1}</span>${q.busy > 0 ? `<span class="what">${icon('points')}</span>` : q.way.length && !q.home ? `<span class="what">${icon('banner')}</span>` : ''}${pic(q.kind)}<s style="--hp:${five(q.men.reduce((a, k) => a + k.hp, 0) / TROOPS[q.kind].hp / m.squadSize(world.me))}%"></s></button>`);
+  const units = me.squads.map((q, n) => `<button class="unit${hand?.picked.has(q.id) ? ' on' : ''}${wet(q) ? ' wet' : ''}" data-do="squad:${q.id}" data-tip="squad:${q.id}"><span class="key">${n + 1}</span>${q.busy > 0 ? `<span class="what">${icon('points')}</span>` : q.hold ? `<span class="what">${icon('shield')}</span>` : q.way.length && !q.home ? `<span class="what">${icon('banner')}</span>` : ''}${pic(q.kind)}<s style="--hp:${five(q.men.reduce((a, k) => a + k.hp, 0) / TROOPS[q.kind].hp / m.squadSize(world.me))}%"></s></button>`);
   // Every drill yard trains one squad after the other. The others wait for their turn, and all wait while enemies are at the door
   const taken = new Set(), soon = me.coming.filter((k) => k.what !== 'folk').map((k) => { const waits = taken.has(k.tile); taken.add(k.tile); return `<div class="unit soon${k.held ? ' held' : waits ? ' waits' : ''}" data-tip="drill:${k.id}">${pic(k.what)}<s style="--hp:${five(1 - k.left / k.all)}%"></s></div>`; });
-  hud.put(hud.el.fighters, [...units, ...soon].join('') + (me.squads.length > 1 ? small('all', '<b>Q</b>', 'All squads') : ''));
+  hud.put(hud.el.fighters, [...units, ...soon].join('') + (me.squads.length > 1 ? small('all', '<b>Q</b>', 'All squads') : '') + (hand?.picked.size ? small('hold', icon('shield'), 'Fortify') : ''));
 }
 
 /** The ship at high tide: three offers, and you can take one of them. */

@@ -2,7 +2,7 @@
 // A squad is a banner that walks, and five soldiers who stay around it. Close to an enemy every soldier fights for himself.
 // Whoever is on your land when the sea comes back goes on fighting there. But nobody else can come to help them.
 import { within } from './hex.js';
-import { BEATS, BUILDINGS, CLAIM, CRAB_FOOD, GRACE, HALL, SPOILS, SQUAD, TROOPS } from './numbers.js';
+import { BEATS, BUILDINGS, CLAIM, CRAB_FOOD, FORTIFY, GRACE, HALL, RAMS, SPOILS, SQUAD, TROOPS } from './numbers.js';
 import { gates, walk, toNearest, safest, losePerson } from './people.js';
 import { atan2, cos, hypot, sin } from './exact.js';
 
@@ -63,6 +63,25 @@ export function orderSquad(match, q, goal) {
   return why;
 }
 
+/** The island that a fortified squad does not leave, once it is there. -1: it goes wherever it likes. */
+const guards = (match, q) => (q.hold && match.isle[q.post] >= 0 && match.isle[q.tile] === match.isle[q.post] ? match.isle[q.post] : -1);
+/** Has it been there long enough to have cover? */
+export const dugIn = (match, q) => q.dug >= FORTIFY.dig && guards(match, q) >= 0;
+/** May one of them go here? On the island, and while the sea is not coming back also a step out on the beach: otherwise only the first of them could fight whoever lands. `more`: so many metres farther. */
+const inReach = (match, isle, x, z, more = 0) => match.isles[isle].tiles.some((i) => match.kind[i] !== 'rock' && within({ x: match.grid.x[i], z: match.grid.z[i] }, { x, z }, 1 + (match.rising ? 0 : FORTIFY.beach) + more));      // 1: from the middle of a hex to its corners
+
+/** From now on a squad stays on its island, whatever happens. If it has been lured away it goes back, and if it is still on its way it fortifies where it arrives. */
+export function fortify(match, q) {
+  const land = (i) => match.isle[i] >= 0;
+  if (q.goal?.squad || q.goal?.house !== undefined) {       // it was sent to attack: it gives that up and stays here
+    if (!land(q.tile)) return 'Only on dry land';
+    Object.assign(q, { goal: null, way: [], post: q.tile });
+  } else if (!land(q.post)) return 'Only on dry land';
+  q.hold = true; q.dug = 0;
+  if (!q.way.length && match.isle[q.tile] !== match.isle[q.post]) orderSquad(match, q, { tile: q.post });
+  return '';
+}
+
 export function squadById(match, id) {
   for (const s of match.in) { const q = match.sides[s].squads.find((k) => k.id === id); if (q) return q; }
   return match.crabs.find((k) => k.id === id);
@@ -119,11 +138,14 @@ const damageOf = (match, q, against) => TROOPS[q.kind].damage * (TROOPS[q.kind].
 
 /** Tells whether a squad can get at somebody, or whether water that is too deep lies between them. Nobody should run into the sea at somebody they can never hit. */
 function reaches(match, q) {
-  const { grid } = match, { reach, wade } = TROOPS[q.kind];
+  const { grid } = match, { reach, wade } = TROOPS[q.kind], isle = guards(match, q), near = (e) => q.men.some((m) => within(m, e, reach));
+  // Fortified: only whoever can be hit from the island. On the way to it, only whoever is right in front of them
+  if (isle >= 0) return (e) => near(e) || inReach(match, isle, e.x, e.z, reach * 0.8);
+  if (q.hold && match.isle[q.post] >= 0) return near;
   if (reach > 2) return () => true;      // arrows fly over the water
   let ground = null;       // all hexes around the squad that it can walk to right now
   const look = () => { const list = [q.tile], seen = new Set(list); for (const i of list) for (const n of grid.near[i]) if (!seen.has(n) && match.dry(n, wade + 0.1) && hypot(grid.x[n] - q.x, grid.z[n] - q.z) < 10) { seen.add(n); list.push(n); } return list; };
-  return (e) => q.men.some((m) => within(m, e, reach)) || (ground ??= look()).some((i) => within({ x: grid.x[i], z: grid.z[i] }, e, Math.max(reach, 1.01)));      // 1.01: from the middle of a hex to its corners
+  return (e) => near(e) || (ground ??= look()).some((i) => within({ x: grid.x[i], z: grid.z[i] }, e, Math.max(reach, 1.01)));      // 1.01: from the middle of a hex to its corners
 }
 
 /** Archers across the water shoot at a squad that cannot get at them: it steps back on its island until their arrows fall short. If the island is too small for that, as far as it can. */
@@ -132,18 +154,19 @@ function stepBack(match, q, archers) {
   const gap = (x, z) => Math.min(...archers.map((m) => hypot(m.x - x, m.z - z) - TROOPS[m.squad.kind].reach)) - 1.2, room = (i) => Math.min(0, gap(grid.x[i], grid.z[i]));      // 0: safe. 1.2: so wide is a squad
   const price = (i) => at[i] + (match.house[i] ? 2 : 0) + others(match, q.side, q, i) * 2;
   const [best] = (match.isles[isle]?.tiles ?? []).filter((i) => match.kind[i] !== 'rock' && at[i] < Infinity).sort((a, b) => room(b) - room(a) || price(a) - price(b));
+  if (q.hold && room(best) < 0) return;      // fortified, and no place is safe: then it is better to stay behind cover
   if (best === undefined || best === q.tile || room(best) < Math.min(0, gap(q.x, q.z)) + 0.3) return;
   const [ox, oz] = BESIDE[others(match, q.side, q, best) % 6];
   Object.assign(q, { goal: { tile: best }, way: gates(grid, q.tile, match.way(q.side, q.tile, best, pace)), post: best, ox, oz, home: false });
 }
 
-/** One step for a soldier. Never into a rock or into water that is too deep: then the answer is false. */
-function move(match, m, x, z, metres, wade) {
+/** One step for a soldier. Never into a rock or into water that is too deep: then the answer is false. `isle`: the island he must not leave, or -1. */
+function move(match, m, x, z, metres, wade, isle = -1) {
   const dx = x - m.x, dz = z - m.z, far = hypot(dx, dz);
   if (far < 0.03) return true;
   const k = Math.min(1, metres / far), nx = m.x + dx * k, nz = m.z + dz * k, i = match.grid.at(nx, nz);
   m.face = atan2(dx, dz);
-  if (i < 0 || !match.dry(i, wade + 0.1)) return false;
+  if (i < 0 || !match.dry(i, wade + 0.1) || (isle >= 0 && match.isle[i] !== isle && !inReach(match, isle, nx, nz))) return false;
   m.x = nx; m.z = nz; m.moved = true;
   return true;
 }
@@ -168,6 +191,7 @@ export function stepSquads(match, dt) {
     q.alert = Math.max(0, q.alert - dt);
     q.flee = Math.max(0, q.flee - dt);
     q.busy = Math.max(0, q.busy - dt);
+    if (q.hold) q.dug = q.flee || guards(match, q) < 0 ? 0 : (q.dug ?? 0) + dt;
     const look = plan.look + (q.alert > 0 ? 3 : 0) + (q.busy > 0 ? 0.6 : 0), can = reaches(match, q), close = foes.filter((m) => within(m, q, look) && can(m));
     let prey = [], house = null;
     if (!q.flee && !close.length && q.side) {
@@ -198,7 +222,10 @@ export function stepSquads(match, dt) {
     q.waited = behind < 1.7 ? 0 : (q.waited ?? 0) + dt;       // but not for ever: the sea does not wait either
     if (q.goal?.pace && !q.flee && !match.rising && ahead(match, q, dt)) q.going = false;
     else if (behind < 1.7 || q.flee || q.waited > 4) { const before = [q.x, q.z]; if (walk(match, q, (q.goal?.pace?.speed ?? speed) * (wet ? 0.7 : 1) * (q.flee ? 1.1 : 1) * dt, q.goal?.pace && !match.rising ? q.goal.pace.wade : wade) && q.goal?.tile !== undefined) q.goal = null; q.going = q.x !== before[0] || q.z !== before[1]; }
-    q.men.forEach((m, k) => { const [x, z] = slot(q, k, q.men.length); follow(match, q, m, x, z, speed * 1.3 * dt, wade, dt); if (!m.moved) m.face = turnTo(m.face, q.face, dt * 6); });
+    // When the sea comes back, a squad on land closes in. Otherwise whoever stands at the edge of the island would be taken by the water
+    const closeIn = (!low || match.rising) && match.isle[q.tile] >= 0, cx = grid.x[q.tile], cz = grid.z[q.tile];
+    const dryer = ([x, z]) => { if (!closeIn) return [x, z]; const i = grid.at(x + (x - cx) * 0.25, z + (z - cz) * 0.25); return i >= 0 && match.isle[i] >= 0 ? [x, z] : [(x + cx) / 2, (z + cz) / 2]; };      // a little farther out than the place itself, because they push each other
+    q.men.forEach((m, k) => { const [x, z] = dryer(slot(q, k, q.men.length)); follow(match, q, m, x, z, speed * 1.3 * dt, wade, dt); if (!m.moved) m.face = turnTo(m.face, q.face, dt * 6); });
   }
 
   apart(match, all);
@@ -229,12 +256,13 @@ function houseFor(match, q, can) {
 }
 
 function fight(match, q, close, prey, house, speed, dt) {
-  const plan = TROOPS[q.kind], { grid } = match, far = plan.reach > 2;
+  const plan = TROOPS[q.kind], { grid } = match, far = plan.reach > 2, isle = guards(match, q), siege = plan.siege * (q.side && match.knows(q.side, 'rams') ? RAMS : 1);
   q.lost = 1;
   let cx = 0, cz = 0;
   for (const m of q.men) {
     m.cool -= dt;
     m.way = null;
+    if (isle >= 0 && match.rising && match.isle[grid.at(m.x, m.z)] !== isle) { move(match, m, q.x, q.z, speed * 1.1 * dt, plan.wade); cx += m.x; cz += m.z; continue; }      // fortified: off the beach before the sea is there
     let best = null, d = Infinity, size = 0;
     for (const e of close) { if (e.gone) continue; const k = hypot(e.x - m.x, e.z - m.z) * (plan.beats === e.squad.kind ? 0.85 : 1); if (k < d) { d = k; best = e; } }
     if (best) d = hypot(best.x - m.x, best.z - m.z);
@@ -242,28 +270,28 @@ function fight(match, q, close, prey, house, speed, dt) {
     if (!best && house) { best = { x: grid.x[house.tile], z: grid.z[house.tile] }; size = HOUSE; d = hypot(best.x - m.x, best.z - m.z); }
     cx += m.x; cz += m.z;
     if (!best) continue;
-    if (d > (far ? plan.reach : plan.reach * 0.85) + size) { move(match, m, best.x, best.z, speed * 1.1 * dt, plan.wade); continue; }
+    if (d > (far ? plan.reach : plan.reach * 0.85) + size) { move(match, m, best.x, best.z, speed * 1.1 * dt, plan.wade, isle); continue; }
     m.face = atan2(best.x - m.x, best.z - m.z);
     if (m.cool > 0) continue;
     m.cool = plan.every * (0.85 + match.dice() * 0.3);
     m.swing = 0.35;
     const amount = damageOf(match, q, best.squad?.kind);
-    if (far) match.arrows.push({ x: m.x, z: m.z, tx: best.x, tz: best.z, t: 0, time: Math.max(0.15, d / 11), side: q.side, amount, foe: best.squad ? best : null, person: best.squad || house && !best.id ? null : best, house: !best.squad && !best.id ? house : null, siege: plan.siege });
-    else if (best.squad) wound(match, best, amount, q.side);
+    if (far) match.arrows.push({ x: m.x, z: m.z, tx: best.x, tz: best.z, t: 0, time: Math.max(0.15, d / 11), side: q.side, amount, foe: best.squad ? best : null, person: best.squad || house && !best.id ? null : best, house: !best.squad && !best.id ? house : null, siege });
+    else if (best.squad) wound(match, best, amount * (dugIn(match, best.squad) ? FORTIFY.blows : 1), q.side);
     else if (best.id) { best.hp -= amount; best.hit = 0.18; if (best.hp <= 0) slay(match, best, q.side); }
-    else hitHouse(match, house, amount * plan.siege, q.side);
+    else hitHouse(match, house, amount * siege, q.side);
     if (!far) match.tell('clash', { x: m.x, z: m.z });
   }
   // The banner goes along with the fight
   const n = q.men.length || 1, k = Math.min(1, dt * 1.6), nx = q.x + (cx / n - q.x) * k, nz = q.z + (cz / n - q.z) * k, i = grid.at(nx, nz);
-  if (i >= 0 && match.kind[i] !== 'rock') { q.x = nx; q.z = nz; q.tile = i; }
+  if (i >= 0 && match.kind[i] !== 'rock' && (isle < 0 || match.isle[i] === isle)) { q.x = nx; q.z = nz; q.tile = i; }
 }
 
 function slay(match, p, by) { if (match.sides[p.side].people.includes(p)) { losePerson(match, p, 'slain'); match.harm(p.side, by, 0.3); } }
 
 /** Nobody stands in somebody else, and nobody is pushed into the water. */
 function apart(match, all) {
-  const shove = ({ man, squad }, x, z) => { const i = match.grid.at(man.x + x, man.z + z); if (i >= 0 && match.dry(i, TROOPS[squad.kind].wade + 0.1)) { man.x += x; man.z += z; } };
+  const shove = ({ man, squad }, x, z) => { const i = match.grid.at(man.x + x, man.z + z); if (i < 0 || !match.dry(i, TROOPS[squad.kind].wade + 0.1)) return; const isle = guards(match, squad); if (isle >= 0 && match.isle[i] !== isle && !inReach(match, isle, man.x + x, man.z + z)) return; man.x += x; man.z += z; };
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
     const a = all[i].man, b = all[j].man, room = (all[i].side && all[j].side ? 0.32 : 0.75), dx = b.x - a.x, dz = b.z - a.z;
     if (Math.abs(dx) > room || Math.abs(dz) > room) continue;
@@ -292,7 +320,7 @@ function shoot(match, dt, all) {
     if (a.foe?.there) { a.tx = a.foe.man.x; a.tz = a.foe.man.z; }
     if ((a.t += dt) < a.time) continue;
     a.done = true;
-    if (a.foe) { if (a.foe.there) wound(match, a.foe, a.amount, a.side); }
+    if (a.foe) { if (a.foe.there) wound(match, a.foe, a.amount * (dugIn(match, a.foe.squad) ? TROOPS[a.foe.squad.kind].cover : 1), a.side); }
     else if (a.person) { a.person.hp -= a.amount; if (a.person.hp <= 0) slay(match, a.person, a.side); }
     else if (a.house && match.house[a.house.tile] === a.house) hitHouse(match, a.house, a.amount * a.siege, a.side);
     if (match.over) return;

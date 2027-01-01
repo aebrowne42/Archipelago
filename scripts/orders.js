@@ -2,7 +2,7 @@
 // is done at once (see game.js). When friends play together, the same lists go over the net, and every computer does them at the same moment.
 // What comes over the net can be anything, so nothing in here trusts it: a list that makes no sense does nothing.
 import { BUILDINGS, LORE, OFFERS, TROOPS } from './numbers.js';
-import { offTheSeaFloor } from './fight.js';
+import { fortify, offTheSeaFloor } from './fight.js';
 
 const NO = 'That is not possible', whole = Number.isInteger, known = (list, name) => typeof name === 'string' && Object.hasOwn(list, name);
 const isHex = (m, i) => whole(i) && i >= 0 && i < m.grid.count;
@@ -36,8 +36,16 @@ export const ORDERS = {
     if (foe && m.truce(side, foe.side)) return 'You stand together until the light goes out';
     const { grid } = m, pace = list.length > 1 ? { pace: m.paceOf(list) } : {};      // whoever goes together arrives together
     const free = foe ? null : [where, ...grid.near[where].filter((i) => m.kind[i] !== 'rock' && !m.house[i])], went = [];
+    const stays = list.map((q) => m.isle[q.post]);
     let why = '';
-    list.forEach((q, n) => { const goal = { ...(foe ? { [what]: where } : { tile: free[n % free.length] }), ...pace }; why = m.order(side, q.id, goal) || why; if (q.goal === goal) went.push(q.id); });
+    list.forEach((q, n) => { const goal = { ...(foe ? { [what]: where } : { tile: free[n % free.length] }), ...pace }; why = m.order(side, q.id, goal) || why; if (q.goal === goal) { went.push(q.id); if (foe || m.isle[q.post] !== stays[n]) q.hold = false; } });      // a fortified squad may walk around on its island. Any other order ends it
+    return { why, went };
+  },
+  /** Squads fortify: they stay on their island, and nobody can lure them away. Or, with `on` false, no longer. */
+  hold(m, side, ids, on) {
+    const list = chosen(m, side, ids), went = [];
+    let why = list.length && typeof on === 'boolean' ? '' : NO;
+    if (!why) for (const q of list) { const no = on ? fortify(m, q) : ''; if (!on) q.hold = false; if (no) why = no; else went.push(q.id); }
     return { why, went };
   },
   /** Squads leave the sea floor on the shortest way. */

@@ -1,11 +1,12 @@
 // The little window next to the mouse: what a card costs, what a sign means, whether there is time enough.
 import { icon } from './icons.js';
-import { BUILDINGS, FINDS, GIFTS, LORE, MOON_COSTS, PEOPLE, TIDES, TROOPS } from './numbers.js';
+import { BUILDINGS, FINDS, GIFTS, LORE, MOON_COSTS, PEOPLE, RIVALS, TIDES, TROOPS } from './numbers.js';
 import { SIZES, dryTimes } from './tide.js';
 import { crewOf, doneAt, feared, fetched, leaveBy, yours } from './people.js';
 import { costText, folk, reason, who } from './bits.js';
 import { mood } from './foes.js';
-import { world } from './world.js';
+import { dugIn } from './fight.js';
+import { isMe, world } from './world.js';
 
 /** What a thing on the screen is about: `what` is its data-tip. */
 export function aboutThing(hud, what) {
@@ -17,10 +18,12 @@ export function aboutThing(hud, what) {
     squads: () => box('Your squads', `${m.squadsSoon(side)} of ${m.squadRoom(side)}. Drill yards make room for more.<br><small>At high tide they rest: on your own land their wounds heal, and new soldiers join them.</small>`),
     clock: () => box(TIDES[m.sea.kind].name, `${TIDES[m.sea.kind].says}<br><small>The dashed line shows how far the sea falls. Nobody can tell you exactly when it turns, but it gives signs before it does.</small>`),
     rival: () => aboutFoe(m, Number(x)), map: () => box('The islands', `Click: go there.<br>${world.hand.picked.size ? 'Right click: send the chosen squads there.' : '<small>With a chosen squad, a right click sends it there.</small>'}`),
-    lore: () => box('Lessons', 'Nine things your people can learn. Each one makes the next dearer. L', m.lorePrice(side)), learn: () => box(LORE[x].name, LORE[x].says, m.knows(side, x) ? null : m.lorePrice(side), m.knows(side, x) ? 'You know this' : ''),
+    lore: () => box('Lessons', 'Ten things your people can learn. Each one makes the next dearer. L', m.lorePrice(side)), learn: () => box(LORE[x].name, LORE[x].says, m.knows(side, x) ? null : m.lorePrice(side), m.knows(side, x) ? 'You know this' : ''),
     pause: () => (world.party ? box('Options', 'Sounds, music, and leaving. Escape') : box('Pause', 'Escape')), help: () => box('How to play', world.party ? 'The match goes on while you read.' : 'Time stands still while you read.'), undo: () => box('Take back', 'Takes back the last thing that is not finished yet, and pays you back everything. Backspace'),
     out: () => (world.party ? aboutVote(m) : box('Let the sea fall', m.waits ? 'From then on time runs, until the sea is back. Enter' : 'It falls by itself in a while. This is for whoever has nothing left to do. Enter')),
     bell: () => box(me.bell ? 'Stop the bell' : 'Ring the bell', me.bell ? 'Everybody goes back to what they were doing.' : `Everybody leaves the sea floor at once: people run home, squads go to the nearest dry land.${low ? '' : '<br><small>There is nothing to ring it for while the sea is high.</small>'}`), all: () => box('All squads', 'Choose all of them. The next click sends them somewhere together. Q'),
+    hold: () => box('Fortify', 'The chosen squads stay on their island, and nobody can lure them away. After a moment they have cover: hardly an arrow gets through the shields of spears. Bows and stilt walkers get less cover, and stilt walkers catch archers better when they are free. An order to go somewhere else ends it. F'),
+    speed: () => box(Number(x) ? `${x}× as fast` : 'Stop the time', 'Slower: Q. Faster: E'),
     build: () => { const b = BUILDINGS[x], stage = m.houses(side, 'light')[0]?.stage; return box(b.name, b.says + (x === 'light' && stage ? `<br><small>Stage ${stage} of 3 stands.</small>` : ''), x === 'light' && stage === 3 ? null : m.price(side, x), m.mayBuild(side, x)); },
     welcome: () => box('Newcomer', 'Somebody moves in, and builds and gathers for you.', PEOPLE.costs, m.mayWelcome(side)),
     muster: () => { const t = TROOPS[x]; return box(t.name, `${t.says}<br><small>${m.squadSize(side)} soldiers. Good against ${TROOPS[t.beats].name.toLowerCase()}. The Hall and every drill yard train one squad after the other.</small>`, t.cost, m.mayMuster(side, x)); },
@@ -40,6 +43,7 @@ function aboutVote(m) {
 function aboutFoe(m, side) {
   const f = folk(m, side), s = m.sides[side], [words] = mood(m, side), isles = m.isles.filter((k) => k.owner === side && !k.home).length;
   if (s.out) return `<h3>${f.name}</h3><div>Their Hall fell in tide ${s.out}.</div><small>Click: look at the island</small>`;
+  if (world.watch) { const list = s.squads.reduce((n, q) => ({ ...n, [q.kind]: (n[q.kind] ?? 0) + 1 }), {}); return `<h3>${f.name}</h3><div>Temper: ${RIVALS[m.seats[side - 1].mind]?.title.toLowerCase() ?? '-'}.</div><div>Squads: ${Object.entries(list).map(([k, n]) => `${n} ${TROOPS[k].name.toLowerCase()}`).join(', ') || 'none'}. Little islands: ${isles}.</div><div>Lessons: ${s.lore.map((k) => LORE[k].name.toLowerCase()).join(', ') || 'none yet'}.</div><small>Click: look at their island</small>`; }
   return `<h3>${f.name}</h3><div>${f.says}</div><div>${s.squads.length} ${s.squads.length === 1 ? 'squad' : 'squads'}, ${isles} ${isles === 1 ? 'little island' : 'little islands'}. Now: ${words}</div><small>Whoever attacks them makes them angry. After a few tides they forgive.<br>Click: look at their island</small>`;
 }
 /** A newcomer or a squad that is not there yet. */
@@ -50,7 +54,7 @@ function aboutComing(m, k) {
 
 function aboutSquad(hud, q, mine) {
   const t = TROOPS[q.kind], against = Object.values(TROOPS).find((k) => k.beats === q.kind);
-  return `<h3>${mine ? `Squad ${hud.match.sides[world.me].squads.indexOf(q) + 1}: ` : ''}${t.name}${q.side && !mine ? ` of ${who(hud.match, q.side)}` : ''}</h3><div>${q.men.length} soldiers. ${t.beats ? `Good against ${TROOPS[t.beats].name.toLowerCase()}, bad against ${against.name.toLowerCase()}.` : ''}</div>${mine && q.haste === 'now' ? '<div class="bad">Get off the sea floor! R</div>' : ''}${mine ? `<small>${world.hand.picked.has(q.id) ? 'Click where they should go. Click them again to let them go.' : `${q.way.length && !q.home ? 'They are on the way. ' : ''}Click them, then click where they should go.`}</small>` : ''}`;
+  return `<h3>${mine ? `Squad ${hud.match.sides[world.me].squads.indexOf(q) + 1}: ` : ''}${t.name}${q.side && !mine ? ` of ${who(hud.match, q.side)}` : ''}</h3><div>${q.men.length} soldiers. ${t.beats ? `Good against ${TROOPS[t.beats].name.toLowerCase()}, bad against ${against.name.toLowerCase()}.` : ''}</div>${q.hold ? `<div class="${mine ? 'good' : ''}">Fortified: they do not leave their island${dugIn(hud.match, q) ? (q.kind === 'spears' ? ', and hardly an arrow gets through their shields' : ', and have some cover from arrows') : ''}.</div>` : ''}${mine && q.haste === 'now' ? '<div class="bad">Get off the sea floor! R</div>' : ''}${mine ? `<small>${world.hand.picked.has(q.id) ? 'Click where they should go. Click them again to let them go.' : `${q.way.length && !q.home ? 'They are on the way. ' : ''}Click them, then click where they should go.`}</small>` : ''}`;
 }
 
 /** Is there time enough for a trip to this find? In words, or in seconds for whoever has switched on the clock. */
@@ -60,6 +64,7 @@ function timeFor(hud, f, at) {
 }
 
 function aboutFind(hud, f, h) {
+  if (world.watch) return `<h3>${FINDS[f.kind].name}</h3><div>${FINDS[f.kind].each}${icon(FINDS[f.kind].gives)} for each trip, ${f.left} ${f.left === 1 ? 'trip' : 'trips'} left</div>`;
   const m = hud.match, plan = FINDS[f.kind], { people, shuns } = m.sides[world.me], party = people.filter((p) => p.find === f.id).length, low = m.phase === 'low';
   const note = shuns?.includes(f.id) ? 'You called them back, so nobody goes there by themselves any more. Click to send somebody.' : `${fetched(m, world.me, f) ? (feared(m, world.me, m.grid.x[f.tile], m.grid.z[f.tile]) ? 'Danger is near, so nobody goes there by themselves. A squad of yours could stand guard.' : 'Your people fetch this by themselves. A click sends one more.') : 'Nobody goes there without your click.'}${party && !f.haste ? ' Right click: call them back' : ''}`;
   const say = f.haste === 'now' || f.haste === 'lost' ? '<div class="bad"><b>They will not make it. Click to call them home!</b></div>' : f.haste ? '<div>The sea is near. They come home by themselves.</div>'
@@ -71,10 +76,10 @@ function aboutFind(hud, f, h) {
 const war = (m, side) => (m.truce(world.me, side) ? `<div>You and ${who(m, side)} stand together until the light goes out.</div>` : '');
 
 function aboutHouse(hud, b) {
-  const m = hud.match, { hand } = world, mine = b.side === world.me, others = !!b.side && !mine, hp = Math.round(b.hp / b.max * 100), { gives } = BUILDINGS[b.type], title = `<h3>${BUILDINGS[b.type].name}${others ? ` of ${who(m, b.side)}` : ''}</h3>`, attack = others && hand.picked.size ? war(m, b.side) || '<div class="good">Click to tear it down. Half of what it cost is yours.</div>' : '';
+  const m = hud.match, { hand } = world, mine = isMe(b.side), others = !!b.side && !mine, hp = Math.round(b.hp / b.max * 100), { gives } = BUILDINGS[b.type], title = `<h3>${BUILDINGS[b.type].name}${others ? ` of ${who(m, b.side)}` : ''}</h3>`, attack = others && hand.picked.size ? war(m, b.side) || '<div class="good">Click to tear it down. Half of what it cost is yours.</div>' : '';
   if (!b.side) return `${title}<div>Nobody lives here any more. Take the island, and it works for you.</div>`;
   if (b.site) { const crew = mine ? crewOf(m, b).length : 1; return `${title}<div>${b.stage ? `Stage ${b.stage + 1}. ` : ''}Being built: ${Math.round((1 - b.site.left / b.site.work) * 100)}%</div>${mine ? `<div class="${crew ? '' : 'bad'}">${crew ? `${crew} ${crew === 1 ? 'person works' : 'people work'} on it.` : 'Waits until somebody is free.'}</div><small>Right click: take it back. You get everything back.</small>` : ''}${attack}`; }
-  return `${title}${mine && gives ? `<div>Gives ${m.yieldAt(world.me, b.type, b.tile)} ${gives} at every high tide</div>` : b.stage ? `<div>Stage ${b.stage} of 3</div>` : ''}${hp < 100 ? `<div class="bad">${hp}% left</div>` : ''}${attack}`;
+  return `${title}${(mine || world.watch) && gives ? `<div>Gives ${m.yieldAt(b.side, b.type, b.tile)} ${gives} at every high tide</div>` : b.stage ? `<div>Stage ${b.stage} of 3</div>` : ''}${hp < 100 ? `<div class="bad">${hp}% left</div>` : ''}${attack}`;
 }
 
 /** What is under the mouse on the map. */
@@ -90,7 +95,7 @@ export function aboutPlace(hud) {
   if (h.squad) return aboutSquad(hud, h.squad, h.mine) + (h.mine || !hand.picked.size ? '' : war(m, h.squad.side) || '<div class="good">Click to attack</div>');
   if (h.house) return aboutHouse(hud, h.house);
   if (h.isle) {
-    const isle = m.isles[h.isle], gift = GIFTS[isle.name], whose = isle.owner === world.me ? 'It is yours.' : `${isle.owner ? `It belongs to ${who(m, isle.owner)}.` : 'It is nobody’s.'} A squad takes it by standing there for a moment.`;
+    const isle = m.isles[h.isle], gift = GIFTS[isle.name], whose = isMe(isle.owner) ? 'It is yours.' : `${isle.owner ? `It belongs to ${who(m, isle.owner)}.` : 'It is nobody’s.'} A squad takes it by standing there for a moment.`;
     return `<h3>${gift ? gift.name : `The island of ${who(m, isle.home)}`}</h3><div>${gift ? `${gift.amount} ${gift.gives} at every high tide for whoever holds it.` : 'Their Hall has fallen. Whatever still stands works for whoever holds the island.'}</div><small>${whose}</small>`;
   }
   if (hand.picked.size) return h.at === Infinity ? '<div class="bad">They cannot get there at this tide.</div>' : h.at !== undefined ? `<div>${low ? (hud.options.clock ? `${Math.round(h.at - m.clock)} s to get there` : 'Click to go there') : h.at > 0.1 ? 'They go as soon as the sea is out' : 'Click to go there'}</div>` : '';

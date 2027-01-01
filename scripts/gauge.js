@@ -29,8 +29,8 @@ export function drawGauge(hud) {
   hud.put(q('.water'), at, 'y'); hud.put(q('.crest'), at, 'y'); hud.put(q('.goal'), `translate(0 ${y(-sea.depth).toFixed(1)})`, 'transform');
   hud.put(q('.arrow'), low || haste ? `translate(152 ${(Number(at) + (m.rising ? -2 : 3)).toFixed(1)}) rotate(${m.rising ? 0 : 180})` : 'translate(-30 0)', 'transform');
 
-  const { brought } = me, moon = (w) => (m.ready(world.me, 'shrine').length ? `<button class="moon${m.mayMove(world.me, w) ? ' no' : ''}" data-do="moon:${w}" data-tip="moon:${w}">${icon(w > 0 ? 'up' : 'down')} ${MOON_COSTS}${icon('pearls')}</button>` : '');
-  hud.put(q('.next'), low ? `<span>${GOODS.some((g) => brought[g]) ? `Carried home: ${GOODS.filter((g) => brought[g]).map((g) => `<b>${brought[g]}</b>${icon(g)}`).join(' ')}` : '<em>Click a pearl to send somebody</em>'}</span>`
+  const { brought } = me, moon = (w) => (!hud.watching && m.ready(world.me, 'shrine').length ? `<button class="moon${m.mayMove(world.me, w) ? ' no' : ''}" data-do="moon:${w}" data-tip="moon:${w}">${icon(w > 0 ? 'up' : 'down')} ${MOON_COSTS}${icon('pearls')}</button>` : '');
+  hud.put(q('.next'), low && hud.watching ? '<span><em>You only look on</em></span>' : low ? `<span>${GOODS.some((g) => brought[g]) ? `Carried home: ${GOODS.filter((g) => brought[g]).map((g) => `<b>${brought[g]}</b>${icon(g)}`).join(' ')}` : '<em>Click a pearl to send somebody</em>'}</span>`
     : `${moon(-1)}${moon(1)}<em>then</em>${[1, 2, 3].map((n) => `<span>${icon(m.tideOf(m.tide + n).kind)}</span>`).join('')}${hud.watching ? '' : `<button class="now${m.waits || others(m) ? ' main' : ''}${me.agreed ? ' yes' : ''}" data-do="out" data-tip="out">${me.agreed ? 'Ready' : m.waits ? 'Let the sea fall' : 'Fall now'}${world.party && people(m).length > 1 ? ` ${count(m)}` : ''}</button>`}`);
 }
 /** With friends: how many are ready for the tide, and is everybody else? */

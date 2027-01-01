@@ -36,6 +36,8 @@ high tide, morning to evening at low tide). A cut through the sea floor at the t
   On their own they are careful: not greedy, home in time, never close to enemies unless a squad of yours stands there. **Pearls, and everything in the waters of others, need a click.**
   A click takes the closest of them away from their work, so every pearl costs a little food.
 - A squad takes one order at a time: click it, click where it should go, and it is let go again.
+- A squad can fortify (F): it stays on its island whoever tries to lure it away, and after three seconds it has cover. Hardly an arrow gets through the shields of spears, bows and stilts get less.
+  An order to go somewhere else ends it. The computer does not do this itself.
 - At every high tide a ship brings the same three offers to all islands. Each can take one. The first ship brings gifts.
 - Spears beat stilt walkers, stilt walkers beat bows, bows beat spears. Stilt walkers can wade. Every drill yard, and the Hall, trains one squad after
   the other, and nobody trains with enemies at the door.
@@ -67,6 +69,12 @@ that has to stay open, and the game opens in the browser. The host sets a passwo
 - Are the characters worth the same? In 480 matches between equal computer players (`gifts.mjs`), where 33% would be perfect: Holm 31%, Wenna 31%, the Tarn Brothers 33%, Skerry 32%, Cay 33%, the Voe Sisters 39%.
   They have brought only 5 food instead of 10 since then. Give or take 3%.
 
+### Looking on
+
+"Watch a match" at the title: the three neighbours play each other, and nobody is you (`world.watch`, `isMe()` in `world.js`). The panel at the top right shows what each of them has, the window at the mouse their
+lessons and squads. Q and E, or the buttons below, change the speed (stop to 8 times). A saved match stays as it is. Every such match has a number (pause page, last page): `replay.mjs` in the workshop plays exactly the
+same one again and writes down what happened. So when somebody says "in match 48213 Skerry did something silly in tide 6", look there first. It only works as long as the rules have not changed since.
+
 ### Decisions worth remembering
 
 - **The sea does not wait for a button.** In the first version high tide had no clock and ended with a button. The person who makes this game played it and said:
@@ -88,6 +96,14 @@ that has to stay open, and the game opens in the browser. The host sets a passwo
   every order. Shift keeps them chosen, a second click lets go, and flags show where they are going. R brings all squads off the sea floor when none is chosen.
 - **Nobody attacks what they cannot reach.** Stilt walkers waded into the shallows towards archers on the next island, and stood there and were shot. Now squads without bows only go for
   somebody by themselves if they can walk there (`reaches` in `fight.js`), and when archers shoot at them across deep water they step back on their island (`stepBack`). Your own orders still count. `shore.mjs` checks this.
+- **A guard stays, and staying has to be worth it.** They said: the computer sends bows to lure my spears off an island, and it is a pain to call them back all the time and still lose the squad. So squads can fortify.
+  Only "do not follow" would have been a trap: spears that stand there without cover lose against bows 60 times of 60, and without hurting anybody. That is why cover belongs to it (`FORTIFY` and `cover` in `numbers.js`).
+  One squad of bows now needs most of a tide for fortified spears, two or three are much quicker, so a real attack still works. `guard.mjs` measures it.
+- **The Hall keeps its health, a lesson helps to tear it down.** They said: eight squads with good lessons land on an island and still cannot destroy the Hall. That was true: 12 of 36 tries, and 70% of the defenders knew
+  Stone walls. With the lesson of the battering rams (`RAMS`) it is 23 of 36, and three squads alone still never manage it. A weaker Hall (2400 instead of 3000) was tried too: it did about as much for the attacker.
+  **Careful with this lesson and the computer players**: when all of them could learn it, a peaceful player against Wenna and Skerry won 13 of 24 matches, and 21 without it (20 before). Now only those who go to war
+  learn it, and late (`lesson` in `rival.js`). That last version has not been measured to the end: `WHO=peaceful node beginner.mjs gentle fierce 24`. If Skerry is too strong, take the lesson away from her there.
+- **Whoever stands on an island does not drown.** When the sea comes back, a squad on land closes in (`dryer` in `fight.js`). Before, soldiers at the edge of a hex were taken by the sea now and then.
 - **Danger has to be fair.** Once the sea turns, people whom you have sent get greedy: two loads in one basket, which takes longer. A sign turns red
   when somebody will not come home without a call, always at least 7 seconds before it is too late. Nobody ever
   drowns without a red sign, and whoever went without an order never drowns at all. `lastcall.mjs` checks that; run it after every change to `people.js` or `paths.js`.
@@ -141,7 +157,7 @@ that has to stay open, and the game opens in the browser. The host sets a passwo
 
 `.claude/workshop` holds tools that play the game without the editor (its `README.md` lists them). They are not part of the exported game. After a change to
 numbers or rules: `rules.mjs` (do the rules keep their promises), `lastcall.mjs`, `battle.mjs` (who wins, how long does it take) and `beginner.mjs` (can a
-beginner win). After a change to the screen or the mouse: `controls.mjs` (every button and key) and `first.mjs` (is anything covered or cut off).
+beginner win). After a change to the screen or the mouse: `controls.mjs` (every button and key, eight parts) and `first.mjs` (is anything covered or cut off).
 And because friends play too: `together.mjs` (after changes to the rules), `friends.mjs` (the lobby and matches in several real browsers), `doorstep.mjs` (after changes in `host`), `gifts.mjs` (are the characters worth the same).
 
 ### Still open (26 December 2026)

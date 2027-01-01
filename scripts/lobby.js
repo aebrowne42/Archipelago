@@ -1,10 +1,10 @@
 // Everything on the screen that is only there when friends play together: the door (name and password), the lobby where everybody chooses a character,
 // and the line that says why the time stands still. What it shows comes from the host, see party.js.
 import { save } from 'spritez';
-import { world } from './world.js';
+import { isMe, world } from './world.js';
 import { icon } from './icons.js';
 import { CHARACTERS, LORE, PACE, RIVALS } from './numbers.js';
-import { Who, face, folk, goods } from './bits.js';
+import { Who, does, face, folk, goods } from './bits.js';
 
 export const PORT = 29429;            // the same as in host/host.mjs
 const safe = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -125,13 +125,13 @@ function drawLobby(hud, party) {
   hud.put(q('[data-link=far]'), address ? `http://${safe(address)}:${PORT}` : `http://<i>your address</i>:${PORT}`);
   hud.put(q('[data-link=word]'), safe(password));
 }
-/** The last page of a match with friends: how it went for all of you. */
+/** The last page of a match with friends, or of one where you only looked on: how it went for all of them. */
 export function partyEnd(m) {
-  const { me, party } = world, { side, how, tide } = m.over, won = side === me, name = Who(m, side), all = [1, 2, 3].filter((k) => m.sides[k].out >= 0), row = (label, f) => `<tr><td>${label}</td>${all.map((k) => `<td><b>${f(m.sides[k].tally, k)}</b></td>`).join('')}</tr>`;
+  const { party, watch, game } = world, { side, how, tide } = m.over, won = isMe(side), name = Who(m, side), all = [1, 2, 3].filter((k) => m.sides[k].out >= 0), row = (label, f) => `<tr><td>${label}</td>${all.map((k) => `<td><b>${f(m.sides[k].tally, k)}</b></td>`).join('')}</tr>`;
   const says = { conquest: won ? 'No other Hall stands any more. From now on, the whole sea floor is yours.' : `No other Hall stands any more. The whole sea floor belongs to ${name} now.`, light: won ? 'Your lighthouse has shone through the whole tide. From now on, every ship finds its way to you.' : `The lighthouse of ${name} has shone through the whole tide, and all ships go there now.` }[how];
-  return `<div class="screen-page shade"><div class="sheet panel end">${face(folk(m, side).who)}<h1>${won ? 'You have won' : folk(m, side).friend ? `${name} has won` : 'The computer has won'}</h1><p class="big">${says}</p><table class="all"><tr><td></td>${all.map((k) => `<th class="s${k}">${Who(m, k)}</th>`).join('')}</tr>
+  return `<div class="screen-page shade"><div class="sheet panel end">${face(folk(m, side).who)}<h1>${won ? 'You have won' : watch ? `${name} ${does(m, side, 'has', 'have')} won` : folk(m, side).friend ? `${name} has won` : 'The computer has won'}</h1><p class="big">${says}</p><table class="all"><tr><td></td>${all.map((k) => `<th class="s${k}">${Who(m, k)}</th>`).join('')}</tr>
     ${row(`${icon('food')} carried home`, (s) => s.food)}${row(`${icon('timber')} carried home`, (s) => s.timber)}${row(`${icon('pearls')} carried home`, (s) => s.pearls)}${row('People taken by the sea', (s) => s.swept)}${row('Enemy squads beaten', (s) => s.beaten)}${row('Buildings torn down', (s) => s.torn)}${row('Hall', (s, k) => (m.sides[k].out ? `fell in tide ${m.sides[k].out}` : 'stands'))}</table>
-    <div class="row"><button class="push main" data-do="tolobby">Back to the lobby</button></div><p style="margin-top:.8em"><em>${tide} tide${tide > 1 ? 's' : ''}${party.line === 'in' ? '' : '. The connection to the host is gone'}</em></p></div></div>`;
+    <div class="row">${watch ? '<button class="push main" data-do="watch">Watch another match</button><button class="push" data-do="title">To the title</button>' : '<button class="push main" data-do="tolobby">Back to the lobby</button>'}</div><p style="margin-top:.8em"><em>${tide} tide${tide > 1 ? 's' : ''}${watch ? `. Match ${game.seen.seed} of ${game.seen.names.join(', ')}` : party.line === 'in' ? '' : '. The connection to the host is gone'}</em></p></div></div>`;
 }
 const sayPace = (pace) => (pace === 'waits' ? 'At high tide no time runs. The sea falls when all of you are ready.' : PACE[pace].says);
 

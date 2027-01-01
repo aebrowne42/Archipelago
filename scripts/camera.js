@@ -28,7 +28,7 @@ export default class Eye extends Script {
   /** Moves the map along with the mouse. */
   drag(dx, dy) { const k = this.goal.far * 0.00125, [x, z] = aside(dx * k, dy * k * 1.35); this.goal.x -= x; this.goal.z -= z; this.now.x = this.goal.x; this.now.z = this.goal.z; }
   /** Home, and the whole map. */
-  home() { const m = world.match, i = m.halls[world.me], [x, z] = aside(1.8, -0.6); this.look(m.grid.x[i] + x, m.grid.z[i] + z, 26); }
+  home() { if (world.watch) { this.all(); return; } const m = world.match, i = m.halls[world.me], [x, z] = aside(1.8, -0.6); this.look(m.grid.x[i] + x, m.grid.z[i] + z, 26); }
   all(atOnce = false) { this.look(...aside(0, 6.4), 76, atOnce); }
   shake(amount) { this.shaking = Math.max(this.shaking, amount); }
 

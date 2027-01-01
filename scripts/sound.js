@@ -1,7 +1,7 @@
 // All sounds and the music. At high tide a calm piece plays. At low tide there are drums in three layers:
 // the first from the beginning, the second once the sea turns, the third when it gets close or when there is fighting.
 import { Script, audio, clamp, time } from 'spritez';
-import { world } from './world.js';
+import { isMe, world } from './world.js';
 
 const FILES = ['arrow', 'attack', 'bell', 'build', 'claim', 'clash', 'crumble', 'buoy', 'ebb', 'fall', 'flood', 'goods', 'gull', 'hammer', 'horn', 'learned', 'lost', 'march', 'no', 'pick', 'send', 'shine', 'ship', 'splash', 'turn', 'undo', 'warn', 'welcome', 'whistle', 'won'];
 const LOOPS = ['sea', 'calm', 'low1', 'low2', 'low3'], path = (name) => `assets/sounds/${name}.wav`;
@@ -37,7 +37,7 @@ export default class Sound extends Script {
 
   on(e) {
     if (world.game.state === 'title') return;
-    const me = e.side === world.me, { match } = world, at = e.tile !== undefined ? { x: match.grid.x[e.tile], z: match.grid.z[e.tile] } : { x: e.x, z: e.z }, any = () => 0.92 + Math.random() * 0.16;
+    const me = isMe(e.side), { match } = world, at = e.tile !== undefined ? { x: match.grid.x[e.tile], z: match.grid.z[e.tile] } : { x: e.x, z: e.z }, any = () => 0.92 + Math.random() * 0.16;
     if (e.type === 'low') { for (const n of ['low1', 'low2', 'low3']) this.loop(n); this.play('ebb', { volume: 0.9 }); }   // together, so that they stay in step
     if (e.type === 'high' && match.tide > 1) this.play('flood', { volume: 0.9 });
     if (e.type === 'turn') this.play('turn', { volume: 0.8 });
@@ -48,7 +48,7 @@ export default class Sound extends Script {
     if (e.type === 'built' && me) { this.play('build', at); if (e.what === 'dike') this.play('splash'); }
     if (e.type === 'back' && me) this.play('undo');
     if (e.type === 'took' && me) this.play('welcome', { pitch: 0.85 });
-    if (e.type === 'lit') this.play(me ? 'shine' : 'horn', { volume: 0.9 });
+    if (e.type === 'lit') this.play(me || world.watch ? 'shine' : 'horn', { volume: 0.9 });
     if (e.type === 'learned' && me) this.play('learned');
     if (e.type === 'welcome' && me) this.play('welcome');
     if (e.type === 'mustered' && me) this.play('march');
@@ -59,11 +59,11 @@ export default class Sound extends Script {
     if (e.type === 'fell' || e.type === 'slain') this.play('fall', { ...at, pitch: any() });
     if (e.type === 'broken' && me) this.play('horn', { pitch: 0.8 });
     if (e.type === 'ruined' || e.type === 'dimmed') this.play('crumble', at);
-    if (e.type === 'fallen') { this.play('crumble', { pitch: 0.7 }); this.after(0.5, () => this.play(e.by === world.me ? 'claim' : 'horn', { pitch: 0.8 })); }
-    if (e.type === 'dimmed' && (me || e.by === world.me)) this.play(me ? 'lost' : 'claim', { volume: 0.8 });
+    if (e.type === 'fallen') { this.play('crumble', { pitch: 0.7 }); this.after(0.5, () => this.play(isMe(e.by) ? 'claim' : 'horn', { pitch: 0.8 })); }
+    if (e.type === 'dimmed' && (me || isMe(e.by))) this.play(me ? 'lost' : 'claim', { volume: 0.8 });
     if (e.type === 'clash') { this.play('clash', { ...at, volume: 0.6, pitch: any() }); if (this.near(at)) this.fight = 2.5; }
-    if (e.type === 'claimed') { if (me) this.play('claim'); else if (e.from === world.me) this.play('horn', { pitch: 0.75 }); }
-    if (e.type === 'over') this.play(me ? 'won' : 'lost');
+    if (e.type === 'claimed') { if (me) this.play('claim'); else if (isMe(e.from)) this.play('horn', { pitch: 0.75 }); }
+    if (e.type === 'over') this.play(me || world.watch ? 'won' : 'lost');
   }
 
   update() {

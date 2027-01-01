@@ -13,6 +13,8 @@ Open a terminal in this folder. Pictures go to the folder in the variable `SHOTS
 | `node lastcall.mjs` | Is the red sign honest, on test maps and in whole matches? "Without a red sign" has to be 0, and so have "clicked after 6 s" and "gone by themselves" |
 | `node reach.mjs 60` | Can the little islands and the other Halls be reached, at every size of tide? |
 | `node stuck.mjs` | Do squads ever stand still although their way is dry? |
+| `node guard.mjs` | Squads that guard a little island: does anybody lure a fortified squad away, how long does it hold, and does the sea take soldiers who stand on land? `WRONG` marks what must not happen. `SCRIPTS=folder` tries another copy of the rules |
+| `node replay.mjs 48213 fierce,gentle,fair` | Plays a match again that somebody has watched in the game (the number and the names stand on the pause page), and writes down what happened. `TIDE=6` shows only that tide |
 | `node shore.mjs` | Two squads on two islands with deep water between them: does anybody wade into the sea for nothing, or stand there and get shot? `SCRIPTS=folder` tries another copy of the rules, to compare |
 | `node show-land.mjs 5` | Prints a map as text |
 | `node together.mjs 8 1` | With friends every computer plays the whole match by itself. Is it really the same everywhere, to the last digit, whatever the players do, and also after a lost connection? "0 WRONG" is good. Run it after every change to the rules |
@@ -22,7 +24,7 @@ Open a terminal in this folder. Pictures go to the folder in the variable `SHOTS
 
 | Command | What it does |
 | --- | --- |
-| `node controls.mjs` | Tries every button, click and key, in six parts at the same time: land, high, low, alone (what people do by themselves), pages, foes. `node controls.mjs foes` runs only one. `WRONG` marks what fails |
+| `node controls.mjs` | Tries every button, click and key, in eight parts at the same time: land, high, low, alone (what people do by themselves), pages, foes, guard (fortified squads), watch (only looking on). `node controls.mjs foes` runs only one. `WRONG` marks what fails |
 | `node first.mjs 1280 720` | Plays the first two tides like a new player, with pictures, and checks that nothing is covered or cut off |
 | `node hints.mjs gentle,fair` | Shows which hints appear, and when |
 | `node whole.mjs gentle,fair 21 fair` | Plays a whole match on the screen: against these two, on map 21, and a "fair" computer plays you. Takes pictures of what is new. `NEWS=1` prints every message |

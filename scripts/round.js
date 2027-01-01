@@ -37,6 +37,7 @@ export class Round {
     seat.away = !!mind;
     seat.mind = mind === 'keeper' ? '' : mind;
     m.humans = m.in.filter((k) => !m.seats[k - 1].mind);
+    if (mind && mind !== 'keeper') for (const q of s.squads) q.hold = false;      // it plays on in its own way
     if (mind) this.minds.push(new Rival(m, side, mind)); else { s.skill.harvest = 1; s.agreed = false; if (s.mind) s.mind.war = 0; }
     m.tell('led', { side, mind });
     m.settle();
@@ -54,7 +55,7 @@ export class Round {
     for (const s of m.sides.slice(1)) {
       add(s.out, s.stock.food, s.stock.timber, s.stock.pearls, s.lore.length, s.coming.length, s.grudge[1], s.grudge[2], s.grudge[3]);
       for (const p of s.people) add(p.id, p.x, p.z, p.hp, STATES.indexOf(p.state), p.find, p.work, p.way.length, p.until);
-      for (const q of s.squads) { add(q.id, q.x, q.z, q.post, q.way.length); for (const k of q.men) add(k.x, k.z, k.hp, k.cool); }
+      for (const q of s.squads) { add(q.id, q.x, q.z, q.post, q.way.length, q.hold ? 1 : 0, q.dug); for (const k of q.men) add(k.x, k.z, k.hp, k.cool); }
     }
     for (const c of m.crabs) for (const k of c.men) add(k.x, k.z, k.hp);
     for (const b of m.built) add(b.tile, b.side, b.hp, b.stage, b.cool, b.site?.left);

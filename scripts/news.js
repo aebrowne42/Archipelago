@@ -1,7 +1,7 @@
 // What happens in the match, in words: messages on the left, big letters in the middle, and the signs that the sea gives.
 // Every kind of event has an entry here. What each event brings along (`e`) stands in match.js, people.js and fight.js, at tell().
 import { time } from 'spritez';
-import { world } from './world.js';
+import { isMe, world } from './world.js';
 import { icon } from './icons.js';
 import { Who, does, goods, who } from './bits.js';
 import { BUILDINGS, FINDS, GIFTS, LORE, OFFERS, TIDES } from './numbers.js';
@@ -10,8 +10,8 @@ const several = (n, one, many) => (n === 1 ? one : many.replace('#', n));
 const height = (i) => world.board.heightAt(world.match.grid.x[i], world.match.grid.z[i]);
 const rise = (m, i, html) => world.signs?.rise(m.grid.x[i], height(i) + 0.9, m.grid.z[i], html);
 /** Is anybody of yours out there? */
-const out = (m) => { const { people, squads } = m.sides[world.me]; return people.some((p) => m.height[p.tile] < 0 && !p.boat) || squads.some((q) => m.height[q.tile] < 0); };
-const my = (side) => side === world.me;
+const out = (m) => !world.watch && (() => { const { people, squads } = m.sides[world.me]; return people.some((p) => m.height[p.tile] < 0 && !p.boat) || squads.some((q) => m.height[q.tile] < 0); })();
+const my = isMe;
 
 // hud: the screen, m: the match, e: what has happened, me: is it about you? foe: the style for a message about somebody else, at: the hex
 const NEWS = {
@@ -33,7 +33,7 @@ const NEWS = {
   },
   ship: ({ hud, m }) => { if (m.tide === 1) hud.omen('A ship comes in, and brings a gift!'); },
   took: ({ hud, m, e, me, foe }) => { const { name, says } = OFFERS[e.what]; hud.tell(me ? `<b>${name}</b>: ${says}` : `${Who(m, e.side)} took from the ship: ${name.toLowerCase()}`, me ? 'good' : foe, null, 'ship'); },
-  learned: ({ hud, e, me }) => { if (me) hud.tell(`<b>${LORE[e.what].name}</b>: ${LORE[e.what].says}`, 'good', null, e.what); },
+  learned: ({ hud, m, e, me, foe }) => { if (me) hud.tell(`<b>${LORE[e.what].name}</b>: ${LORE[e.what].says}`, 'good', null, e.what); else if (world.watch) hud.tell(`${Who(m, e.side)} learned: ${LORE[e.what].name.toLowerCase()}`, foe, null, e.what); },
   brought: ({ e, me }) => { if (me) world.signs?.rise(e.x, world.board.heightAt(e.x, e.z) + 1, e.z, `+${e.amount}${icon(e.good)}`); },
   swept: ({ hud, e, me, at }) => { if (me) hud.tell(e.person ? 'The sea has taken one of your people' : 'The sea has taken soldiers of yours', 'bad', at, 'wave'); },
   slain: ({ hud, me, at }) => { if (me) hud.tell('One of your people was killed', 'bad', at); },
@@ -48,7 +48,7 @@ const NEWS = {
     if (my(against)) { const text = e.light ? `${name} ${does(m, side, 'comes', 'come')} to put out your light!` : `${name} ${does(m, side, 'gathers', 'gather')} an army against you!`; hud.tell(text, 'bad', e.tile, 'banner'); hud.omen(text, 'bad'); world.sound?.play('horn', { pitch: 0.9 }); }
     else hud.tell(e.light ? `${name} ${does(m, side, 'wants', 'want')} to put out the light of ${who(m, against)}` : `${name} ${does(m, side, 'marches', 'march')} against ${who(m, against)}`, foe, e.tile, 'banner');
   },
-  broken: ({ hud, m, e, me, at }) => { if (me || my(e.by)) hud.tell(me ? 'One of your squads is gone' : `You have beaten a squad of ${who(m, e.side)}`, me ? 'bad' : 'good', at, 'banner'); },
+  broken: ({ hud, m, e, me, at }) => { if (world.watch) { if (e.side) hud.tell(e.by ? `${Who(m, e.by)} beat a squad of ${who(m, e.side)}` : `${Who(m, e.side)} lost a squad${e.how === 'swept' ? ' to the sea' : ''}`, `foe s${e.by || e.side}`, at, 'banner'); } else if (me || my(e.by)) hud.tell(me ? 'One of your squads is gone' : `You have beaten a squad of ${who(m, e.side)}`, me ? 'bad' : 'good', at, 'banner'); },
   battered({ hud, m, e, me }) {
     if (!me || hud.batteredAt > time.now - 7) return;
     const h = m.house[e.tile];
@@ -57,6 +57,7 @@ const NEWS = {
   },
   ruined({ hud, m, e, me }) {
     if (e.what === 'hall') return;                                                                  // that is told below
+    if (world.watch) hud.tell(`${Who(m, e.by)} tore down a building of ${who(m, e.side)}: ${BUILDINGS[e.what].name.toLowerCase()}`, `foe s${e.by}`, e.tile, 'home');
     if (me) hud.tell(`${Who(m, e.by)} tore down your ${BUILDINGS[e.what].name}`, 'bad', e.tile, 'home');
     if (my(e.by)) { const got = goods(e.spoils, ''); hud.tell(`You tore down their ${BUILDINGS[e.what].name}${got && `: ${got}`}`, 'good', e.tile, 'home'); if (got) rise(m, e.tile, got); }
   },
@@ -71,7 +72,7 @@ const NEWS = {
     const isle = m.isles[e.isle], gift = GIFTS[isle.name], name = isle.home ? `the island of ${who(m, isle.home)}` : `<b>${gift.name}</b>`;
     if (me) hud.tell(isle.home ? `${name.replace('the', 'The')} is yours now, with everything on it` : `${name} is yours: ${gift.amount} ${gift.gives} at every high tide`, 'good', isle.middle, 'banner');
     else if (my(e.from)) hud.tell(`${Who(m, e.side)} took ${name} from you`, 'bad', isle.middle, 'banner');
-    else if (isle.home || e.from) hud.tell(`${Who(m, e.side)} took ${name}${e.from ? ` from ${who(m, e.from)}` : ''}`, foe, isle.middle, 'banner');
+    else if (isle.home || e.from || world.watch) hud.tell(`${Who(m, e.side)} took ${name}${e.from ? ` from ${who(m, e.from)}` : ''}`, foe, isle.middle, 'banner');
   },
 
   // ---- friends
@@ -82,6 +83,7 @@ const NEWS = {
   built: ({ hud, m, e, me, foe }) => { if (!me && e.what === 'light' && m.house[e.tile]?.stage < 3) hud.tell(`The Great Lighthouse of ${who(m, e.side)}: stage ${m.house[e.tile].stage} of 3`, foe, e.tile, 'light'); },
   lit({ hud, m, e, me }) {
     const which = m.phase === 'low' ? 'next' : 'coming', name = who(m, e.side), [friend] = m.others(e.side).filter((k) => !my(k) && !m.lit(k)), many = m.in.filter((k) => m.lit(k)).length;
+    if (world.watch) { hud.herald(many > 1 ? `${many === 2 ? 'Two' : 'Three'} lighthouses shine` : `The lighthouse of ${name} shines`, many > 1 ? 'If more than one still shines when the sea is back, the one with the least damage wins.' : `If it still shines at the end of the ${which} low tide, it is over. The others stand together against it.`); hud.tell(`The lighthouse of ${name} shines`, `foe s${e.side}`, e.tile, 'light'); return; }
     if (many > 1) { hud.herald(`${many === 2 ? 'Two' : 'Three'} lighthouses shine`, 'If more than one still shines when the sea is back, the one with the least damage wins.', !me); hud.tell('More than one lighthouse shines: the one with the least damage wins', 'bad', e.tile, 'light'); return; }
     hud.herald(me ? 'Your lighthouse shines' : `The lighthouse of ${name} shines`, me ? `Guard it through the ${which} low tide, and you have won. The others now stand together against you!` : `Put it out before the ${which} low tide is over, or all is lost!${friend ? ` ${Who(m, friend)} ${does(m, friend, 'stands', 'stand')} with you.` : ''}`, !me);
     hud.tell(me ? `Guard your lighthouse through the ${which} low tide!` : `Put out the lighthouse of ${name} at the ${which} low tide!`, me ? 'good' : 'bad', e.tile, 'light');

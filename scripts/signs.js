@@ -1,7 +1,7 @@
 // Signs that float above the world: finds, squads, health, numbers. They are web page pieces that follow a place in the world.
 import * as THREE from 'three';
 import { Script, clamp } from 'spritez';
-import { world } from './world.js';
+import { isMe, world } from './world.js';
 import { icon } from './icons.js';
 import { ALONE, CLAIM, FINDS, PEOPLE, TROOPS } from './numbers.js';
 import { callBy, crewOf, doneAt, fetched, leaveBy, partyOf, waters } from './people.js';
@@ -64,12 +64,12 @@ export default class Signs extends Script {
       this.reach = new Set(match.finds.filter((f) => f.floats || doneAt(match, f, from.at[f.tile]) < back[f.tile]).map((f) => f.id));
     }
     for (const f of match.finds) {
-      if (!match.sees(me, f)) { f.haste = ''; f.asks = false; continue; }
-      const x = grid.x[f.tile], z = grid.z[f.tile], plan = FINDS[f.kind], party = partyOf(match, me, f.id), out = party.filter((p) => p.state !== 'back').length;
+      if (!world.watch && !match.sees(me, f)) { f.haste = ''; f.asks = false; continue; }
+      const x = grid.x[f.tile], z = grid.z[f.tile], plan = FINDS[f.kind], party = world.watch ? match.in.flatMap((s) => partyOf(match, s, f.id)) : partyOf(match, me, f.id), out = party.filter((p) => p.state !== 'back').length;
       let kind = f.floats ? 'find float' : low ? 'find' : 'find under';       // at high tide, what lies on the sea floor is only something to plan with
       const call = low && callBy(match, me, f);
-      f.haste = !low || !out || f.floats ? '' : call ? (call < match.clock ? 'lost' : 'now') : party.some((p) => !p.self) && leaveBy(match, me, f) - match.clock < this.soon ? 'soon' : '';
-      if (party.length) kind += ' busy'; else if (!this.reach.has(f.id)) kind += ' far';
+      f.haste = world.watch || !low || !out || f.floats ? '' : call ? (call < match.clock ? 'lost' : 'now') : party.some((p) => !p.self) && leaveBy(match, me, f) - match.clock < this.soon ? 'soon' : '';
+      if (party.length) kind += ' busy'; else if (!world.watch && !this.reach.has(f.id)) kind += ' far';
       // What they fetch by themselves gets a small, quiet sign. What waits for your click asks for it
       f.asks = !party.length && !ALONE.goods.includes(plan.gives) && this.reach.has(f.id) && (f.floats || (low && !match.sides[me].bell)) && waters(match, me, f.tile) && !hud.watching;
       if (f.asks) kind += ' asks'; else if (!f.haste && fetched(match, me, f)) kind += ' own';
@@ -80,20 +80,21 @@ export default class Signs extends Script {
 
     for (const s of match.in) match.sides[s].squads.forEach((q, n) => {
       const plan = TROOPS[q.kind], hp = q.men.reduce((a, m) => a + m.hp, 0) / plan.hp / match.squadSize(s);
-      q.haste = s === me && low && match.height[q.tile] < 0 ? this.haste(match.lastCalls(me, { speed: plan.speed, wade: plan.wade, people: false })[q.tile]) : '';
-      const kind = `squad${s !== me ? ` foe s${s}${match.truce(me, s) ? ' friend' : ''}` : ''}${hand?.picked.has(q.id) ? ' sel' : ''}${over?.squad === q ? ' over' : ''}${q.haste === 'now' || q.haste === 'lost' ? ' wet' : ''}`;
-      this.sign(`q${q.id}`, kind, `<div class="in">${s === me ? `<b>${n + 1}</b>` : ''}${icon(q.kind)}<s style="--hp:${Math.round(hp * 20) * 5}%"></s></div>`, q.x, high(q.x, q.z) + (q.kind === 'stilts' ? 2.05 : 1.72), q.z);
+      q.haste = isMe(s) && low && match.height[q.tile] < 0 ? this.haste(match.lastCalls(me, { speed: plan.speed, wade: plan.wade, people: false })[q.tile]) : '';
+      const kind = `squad${!isMe(s) ? ` foe s${s}${match.truce(me, s) ? ' friend' : ''}` : ''}${hand?.picked.has(q.id) ? ' sel' : ''}${over?.squad === q ? ' over' : ''}${q.haste === 'now' || q.haste === 'lost' ? ' wet' : ''}`;
+      this.sign(`q${q.id}`, kind, `<div class="in">${isMe(s) ? `<b>${n + 1}</b>` : ''}${q.hold ? icon('shield') : ''}${icon(q.kind)}<s style="--hp:${Math.round(hp * 20) * 5}%"></s></div>`, q.x, high(q.x, q.z) + (q.kind === 'stilts' ? 2.05 : 1.72), q.z);
     });
     // Where your squads are going: a flag with their numbers. They are not chosen any more, but you still see who has an order
     const flags = new Map();
-    match.sides[me].squads.forEach((q, n) => { if (q.way.length && !q.goal?.squad && !q.home) { const i = q.goal?.house ?? q.post; flags.set(i, [...(flags.get(i) ?? []), n + 1]); } });
+    if (!world.watch) match.sides[me].squads.forEach((q, n) => { if (q.way.length && !q.goal?.squad && !q.home) { const i = q.goal?.house ?? q.post; flags.set(i, [...(flags.get(i) ?? []), n + 1]); } });
     for (const [i, list] of flags) this.sign(`g${i}`, 'flag', `<span>${icon('banner')}${list.join(' ')}</span>`, grid.x[i], high(grid.x[i], grid.z[i]) + 0.15, grid.z[i]);
     for (const c of match.crabs) if (match.level - match.height[c.tile] < 1.2) this.sign(`c${c.id}`, `squad crab${over?.squad === c ? ' over' : ''}`, `<div class="in">${icon('crab')}<s style="--hp:${Math.round(c.men[0].hp / TROOPS.crab.hp * 20) * 5}%"></s></div>`, c.men[0].x, high(c.men[0].x, c.men[0].z) + 1.1, c.men[0].z);
 
     // What is being built, and who is on the way: a ring that fills up
     const ring = (id, kind, what, i, share, up) => { const x = grid.x[i], z = grid.z[i], s = this.sign(id, `job ${kind}`, `<i></i>${icon(what)}`, x, high(x, z) + up, z); s.el.style.setProperty('--p', `${Math.round(share * 100)}%`); };
-    for (const h of match.sites(me)) ring(`s${h.tile}`, crewOf(match, h).length ? '' : 'wait', 'hammer', h.tile, 1 - h.site.left / h.site.work, h.stage ? 2.6 : 1.35);
-    match.sides[me].coming.forEach((k, n) => ring(`k${k.id}`, k.held ? 'held' : 'soon', k.what === 'folk' ? 'person' : k.what, k.tile, 1 - k.left / k.all, 2 + n * 0.75));
+    const shown = world.watch ? match.in : [me];      // when you only look on, you see what everybody is up to
+    for (const h of shown.flatMap((s) => match.sites(s))) ring(`s${h.tile}`, crewOf(match, h).length ? '' : 'wait', 'hammer', h.tile, 1 - h.site.left / h.site.work, h.stage ? 2.6 : 1.35);
+    for (const s of shown) match.sides[s].coming.forEach((k, n) => ring(`k${k.id}`, k.held ? 'held' : 'soon', k.what === 'folk' ? 'person' : k.what, k.tile, 1 - k.left / k.all, 2 + n * 0.75));
 
     // Buildings that are hurt
     const several = match.shining.length > 1;       // two lighthouses shine: now it matters how much damage each of them has
